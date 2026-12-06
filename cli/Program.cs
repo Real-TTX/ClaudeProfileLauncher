@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
@@ -9,6 +10,7 @@ namespace DesktopProfiles
     {
         private const string Help = @"Desktop Profiles
 
+  desktop-profiles gui
   desktop-profiles apps
   desktop-profiles profiles APP
   desktop-profiles add APP NAME
@@ -40,6 +42,13 @@ For terminal tools, --cwd selects the starting folder (default: current folder).
                     output.WriteLine(typeof(CliProgram).Assembly.GetName().Version.ToString(3));
                     return 0;
                 }
+                if (args.Length == 1 && args[0] == "gui")
+                {
+                    string picker = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DesktopProfiles.exe");
+                    if (!File.Exists(picker)) throw new FileNotFoundException("DesktopProfiles.exe must be next to the command-line launcher.");
+                    using (Process.Start(new ProcessStartInfo(picker) { UseShellExecute = false })) { }
+                    return 0;
+                }
                 var apps = AppCatalog.List();
                 if (args.Length == 1 && args[0] == "apps")
                 {
@@ -48,7 +57,7 @@ For terminal tools, --cwd selects the starting folder (default: current folder).
                     return 0;
                 }
                 if (args.Length < 2 || !(args[0] == "profiles" || args[0] == "add" || args[0] == "open"))
-                    throw new ArgumentException("Expected apps, profiles, add, or open. Run desktop-profiles --help for usage.");
+                    throw new ArgumentException("Expected gui, apps, profiles, add, or open. Run desktop-profiles --help for usage.");
                 var app = apps.FirstOrDefault(item => String.Equals(item.Id, args[1], StringComparison.OrdinalIgnoreCase));
                 if (app == null) throw new ArgumentException("Unknown app. Run desktop-profiles apps to list app IDs.");
                 var store = ProfileStore.ForApp(localAppData, app.Id);

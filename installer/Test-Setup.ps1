@@ -24,12 +24,67 @@ function User-PathEntries {
     }
 }
 
-function Run-Setup([string]$Operation) {
-    $log = Join-Path $env:RUNNER_TEMP ("DesktopProfiles-" + $Operation + ".log")
-    $result = Start-Process -FilePath $setup -ArgumentList "/$Operation /quiet /norestart /log `"$log`"" -PassThru -Wait
+function Run-Setup([string]$InstallerPath, [string]$Operation) {
+    $build = [Diagnostics.FileVersionInfo]::GetVersionInfo($InstallerPath).FileVersion
+    $log = Join-Path $env:RUNNER_TEMP ("DesktopProfiles-" + $build + "-" + $Operation + ".log")
+    $result = Start-Process -FilePath $InstallerPath -ArgumentList "/$Operation /quiet /norestart /log `"$log`"" -PassThru -Wait
     if ($result.ExitCode -ne 0) {
         if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 36 | Out-Host }
         throw "Setup /$Operation failed ($($result.ExitCode))."
+    }
+}
+
+function Close-Picker([Diagnostics.Process]$Picker) {
+    if ($Picker.HasExited) { return }
+    if (-not $Picker.WaitForInputIdle(15000)) { throw 'The installed picker did not become ready.' }
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while ($Picker.MainWindowHandle -eq [IntPtr]::Zero -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+        $Picker.Refresh()
+    }
+    if (-not $Picker.CloseMainWindow() -or -not $Picker.WaitForExit(15000)) {
+        throw 'The installed picker did not exit when its window was closed.'
+    }
+}
+
+function Update-RunningPicker {
+    $stage = Join-Path (Join-Path $store 'Updates') ([guid]::NewGuid().ToString('N'))
+    $null = [IO.Directory]::CreateDirectory($stage)
+    $helper = Join-Path $stage 'DesktopProfiles.Update.exe'
+    $stagedSetup = Join-Path $stage 'DesktopProfiles-Setup.exe'
+    [IO.File]::Copy((Join-Path $project 'DesktopProfiles.exe'), $helper)
+    [IO.File]::Copy($setup, $stagedSetup)
+    $digest = (Get-FileHash -LiteralPath $stagedSetup -Algorithm SHA256).Hash
+    $old = [Diagnostics.Process]::Start($gui)
+    try {
+        if (-not $old.WaitForInputIdle(15000)) { throw 'The version 1.1 picker did not start.' }
+        $arguments = '--apply-update {0} {1} {2} {3}' -f $old.Id, $old.StartTime.ToUniversalTime().Ticks, $version, $digest
+        $handoff = Start-Process -FilePath $helper -ArgumentList $arguments -WorkingDirectory $stage -WindowStyle Hidden -PassThru
+        try {
+            if ($handoff.WaitForExit(1200) -or $old.HasExited -or (& $cli --version) -ne '1.1.0') {
+                throw 'The update helper did not wait for the version 1.1 picker.'
+            }
+            Close-Picker $old
+            if (-not $handoff.WaitForExit(180000) -or $handoff.ExitCode -ne 0) {
+                throw 'The update helper did not complete successfully.'
+            }
+        } finally {
+            if (-not $handoff.HasExited) { $handoff.Kill(); $handoff.WaitForExit() }
+            $handoff.Dispose()
+        }
+        $deadline = [DateTime]::UtcNow.AddSeconds(10)
+        do {
+            $reopened = @(Get-Process -Name DesktopProfiles -ErrorAction SilentlyContinue |
+                Where-Object { $_.Id -ne $old.Id -and $_.Path -eq $gui })
+            if ($reopened.Count -gt 0) { break }
+            Start-Sleep -Milliseconds 100
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if ($reopened.Count -ne 1) { throw 'The update did not reopen exactly one installed picker.' }
+        try { Close-Picker $reopened[0] } finally { $reopened[0].Dispose() }
+        if (Test-Path -LiteralPath $stagedSetup) { throw 'The applied setup was left behind.' }
+    } finally {
+        if (-not $old.HasExited) { $old.Kill(); $old.WaitForExit() }
+        $old.Dispose()
     }
 }
 
@@ -48,7 +103,25 @@ $null = [IO.Directory]::CreateDirectory($store)
 $marker = Join-Path $store 'existing-profile.txt'
 [IO.File]::WriteAllText($marker, 'preserve this profile')
 $before = @(User-PathEntries)
-Run-Setup 'install'
+
+# The 1.1 fixture is the published bundle, pinned to its release digest.
+$previousSetup = Join-Path $env:RUNNER_TEMP 'DesktopProfiles-1.1.0-Setup.exe'
+$previousUrl = 'https://github.com/Real-TTX/DesktopProfiles/releases/download/v1.1.0/DesktopProfiles-Setup.exe'
+& curl.exe --fail --silent --show-error --location --retry 3 --output $previousSetup $previousUrl
+if ($LASTEXITCODE -ne 0) { throw 'Could not download the version 1.1.0 installer fixture.' }
+if ((Get-FileHash -LiteralPath $previousSetup -Algorithm SHA256).Hash -ne
+    'ae1f098651420eab66a2f70c321672eaa6ed51ecefcc6160d6420d35ca0385fc') {
+    throw 'The downloaded 1.1.0 installer has an unexpected digest.'
+}
+Run-Setup $previousSetup 'install'
+$previousVersion = & $cli --version
+if ($LASTEXITCODE -ne 0 -or $previousVersion -ne '1.1.0') { throw 'The previous release was not installed.' }
+$accountName = 'Upgrade fixture'
+$accountId = & $cli add edge $accountName
+if ($LASTEXITCODE -ne 0 -or $accountId -notmatch '^[0-9a-f]{32}$') { throw 'The version 1.1 CLI did not create an account.' }
+$accountRecord = @(Get-ChildItem -LiteralPath $store -Filter ($accountId + '.txt') -File -Recurse)
+if ($accountRecord.Count -ne 1) { throw 'Expected a single saved account record.' }
+Update-RunningPicker
 try {
     foreach ($path in @($gui, $cli)) {
         $built = Join-Path $project ([IO.Path]::GetFileName($path))
@@ -58,14 +131,18 @@ try {
     }
     $actualVersion = & $cli --version
     if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $version) { throw "Unexpected CLI version: $actualVersion." }
+    $accounts = @(& $cli profiles edge)
+    if ($LASTEXITCODE -ne 0 -or $accounts -notcontains ($accountId + "`t" + $accountName)) {
+        throw 'The account saved in version 1.1 is missing after the update.'
+    }
     if (-not (Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $gui) {
         throw 'Incorrect Start menu shortcut.'
     }
     $afterInstall = @(User-PathEntries)
-    if ($afterInstall -notcontains $installDir) { throw 'The CLI directory is missing from the user PATH.' }
+    if (@($afterInstall | Where-Object { $_ -eq $installDir }).Count -ne 1) { throw 'Expected one CLI directory in the user PATH.' }
     foreach ($old in $before) { if ($afterInstall -notcontains $old) { throw "User PATH lost $old." } }
 } finally {
-    Run-Setup 'uninstall'
+    Run-Setup $setup 'uninstall'
 }
 
 foreach ($path in @($gui, $cli, $link)) {
@@ -75,4 +152,5 @@ $afterRemove = @(User-PathEntries)
 if ($afterRemove -contains $installDir) { throw 'Uninstall left the CLI directory in the user PATH.' }
 foreach ($old in $before) { if ($afterRemove -notcontains $old) { throw "Uninstall removed $old from PATH." } }
 if ([IO.File]::ReadAllText($marker) -ne 'preserve this profile') { throw 'Existing profile data changed.' }
-Write-Host 'Passed: upgrade, installed binaries, CLI version, Start menu, PATH, uninstall and profile retention.'
+if ([IO.File]::ReadAllText($accountRecord[0].FullName) -ne $accountName) { throw 'Uninstall changed the saved account.' }
+Write-Host 'Passed: legacy install, running-picker handoff, MSI upgrade and relaunch, GUI/CLI versions, Start menu, PATH, uninstall and profile retention.'

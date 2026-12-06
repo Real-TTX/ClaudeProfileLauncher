@@ -11,6 +11,7 @@ $icon = Join-Path $PSScriptRoot 'DesktopProfiles.ico'
 $options = @(
     '/nologo', '/platform:anycpu', '/langversion:5', '/codepage:65001', '/utf8output', '/optimize+',
     '/reference:System.Management.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
+    '/reference:System.Net.Http.dll', '/reference:System.Runtime.Serialization.dll',
     "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')", "/win32icon:$icon"
 )
 $null = [IO.Directory]::CreateDirectory($stage)

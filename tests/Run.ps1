@@ -32,10 +32,17 @@ try {
     [IO.File]::WriteAllText((Join-Path $bin 'codex.cmd'), "@echo off`r`n`"%~dp0claude.exe`"`r`n", [Text.Encoding]::ASCII)
     $cliTests = Join-Path $scratch 'CliTests.exe'
     $sources = @(Get-ChildItem -LiteralPath $project -Filter '*.cs' -File | ForEach-Object { $_.FullName })
-    & $compiler /nologo /codepage:65001 /target:exe /main:DesktopProfiles.CliTests "/out:$cliTests" /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.CSharp.dll @sources (Join-Path $project 'cli\Program.cs') (Join-Path $PSScriptRoot 'CliTests.cs')
+    $updateReferences = @('/r:System.Net.Http.dll', '/r:System.Runtime.Serialization.dll')
+    & $compiler /nologo /codepage:65001 /target:exe /main:DesktopProfiles.CliTests "/out:$cliTests" /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.CSharp.dll @updateReferences @sources (Join-Path $project 'cli\Program.cs') (Join-Path $PSScriptRoot 'CliTests.cs')
     if ($LASTEXITCODE -ne 0) { throw 'CLI test compilation failed.' }
     & $cliTests $scratch
     if ($LASTEXITCODE -ne 0) { throw "CLI tests failed ($LASTEXITCODE)." }
+
+    $updateTests = Join-Path $scratch 'UpdateTests.exe'
+    & $compiler /nologo /codepage:65001 /target:exe /warnaserror+ "/out:$updateTests" @updateReferences (Join-Path $project 'UpdateService.cs') (Join-Path $PSScriptRoot 'UpdateTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Updater test compilation failed.' }
+    & $updateTests $scratch
+    if ($LASTEXITCODE -ne 0) { throw "Updater tests failed ($LASTEXITCODE)." }
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force
 }

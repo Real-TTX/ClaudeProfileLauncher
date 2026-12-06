@@ -4,13 +4,19 @@ Choose an account before opening a desktop app or a command-line tool on Windows
 
 **[Download the Windows installer](https://github.com/Real-TTX/DesktopProfiles/releases/latest/download/DesktopProfiles-Setup.exe)** · [Portable ZIP and release notes](https://github.com/Real-TTX/DesktopProfiles/releases/latest)
 
-![Desktop Profiles account picker](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/launcher.png)
-
 ## Install or update
 
-Run **DesktopProfiles-Setup.exe**. Setup installs the account picker and the `desktop-profiles` command for your Windows user. Open **Desktop Profiles** from Start or open a new terminal to use the command. To upgrade, close the picker and run the new setup. Existing profiles, saved account names and Claude-Konten data carry over. Windows **Installed apps** can uninstall the launcher while keeping your accounts.
+Run **DesktopProfiles-Setup.exe** the first time. Open **Desktop Profiles** from the Windows Start menu, or run `desktop-profiles gui` in a new terminal to open the graphical account picker. Setup also supports upgrades from earlier versions. Windows **Installed apps** can uninstall the launcher while keeping your accounts.
 
 For portable use, extract **DesktopProfiles-Windows.zip** and run **DesktopProfiles.exe**. In PowerShell, use `.\desktop-profiles.exe` from the extracted directory for the command-line interface.
+
+Starting with version 1.2, the picker checks this repository’s latest stable GitHub release when it opens. Select **Updates** to check manually. When a newer version is available, choose **Install update**. The launcher downloads the Windows installer, verifies its size and SHA-256 digest, closes the picker and reopens the installed version after setup. Account names and profile folders carry over. From a portable copy, this action installs the update for your Windows user; to keep using portable mode, extract the latest ZIP yourself. Each target app has its own update channel.
+
+## Open Claude Desktop
+
+Select **Claude Desktop** in the **App** dropdown, choose the account, then click **Launch desktop app**. You can also run `desktop-profiles open claude` from a terminal for the default desktop account. The separate **Claude Code** entry opens an interactive terminal.
+
+![Claude Desktop selected with the Launch desktop app button](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/desktop.png)
 
 ## Open a terminal with an account
 
@@ -18,6 +24,8 @@ For portable use, extract **DesktopProfiles-Windows.zip** and run **DesktopProfi
 2. Select **Add account…** and name the profile, for example **Work**. The default account uses the CLI’s existing configuration.
 3. Choose a **Working folder** and select **Open terminal**. A new interactive terminal opens in that folder under the selected profile.
 4. Sign in through the tool on first use. Later launches reuse that profile’s configuration. Claude Desktop and Claude Code have separate account lists and sign-ins.
+
+![Claude Code selected with the working folder and Open terminal button](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/launcher.png)
 
 Named Claude Code profiles get a dedicated `CLAUDE_CONFIG_DIR`; named Codex profiles get a dedicated `CODEX_HOME`. Apps still run as your Windows user and can use shared resources such as project files and system services. Organization policies and the tool’s own authentication settings also apply. [Claude Code configuration](https://code.claude.com/docs/en/settings) · [Codex authentication](https://developers.openai.com/codex/auth/)
 
@@ -34,7 +42,7 @@ The same commands work with `codex` and desktop app IDs such as `edge`. Omit `--
 
 ## Desktop apps
 
-Select the app and account, then **Launch**, or double-click the account. The default account opens the app’s usual profile. For a new named account, wait for the launcher to confirm the profile before signing in.
+Select the app and account, then **Launch desktop app**, or double-click the account. The default account opens the app’s usual profile. For a new named account, wait for the launcher to confirm the profile before signing in.
 
 | App | Profile behavior |
 | --- | --- |
@@ -47,7 +55,7 @@ Windows uses a shared handler for Claude Desktop sign-in links. If your browser 
 
 ## Local data
 
-Per-app names and profile folders live under `%LOCALAPPDATA%\DesktopProfiles\Daten\<app-id>`. Claude Desktop profiles retain the original `%LOCALAPPDATA%\ClaudeKonten\` location. Custom app registrations live under `%LOCALAPPDATA%\DesktopProfiles\Apps`. The built-in **Updates** link opens the latest launcher release. Each target app keeps its own update channel.
+Per-app names and profile folders live under `%LOCALAPPDATA%\DesktopProfiles\Daten\<app-id>`. Claude Desktop profiles retain the original `%LOCALAPPDATA%\ClaudeKonten\` location. Custom app registrations live under `%LOCALAPPDATA%\DesktopProfiles\Apps`.
 
 ## Build and test
 

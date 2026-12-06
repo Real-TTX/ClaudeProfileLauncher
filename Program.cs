@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Desktop Profiles")]
 [assembly: AssemblyProduct("Desktop Profiles")]
 [assembly: AssemblyDescription("Windows launcher for desktop apps and command-line tools with multiple accounts")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace DesktopProfiles
 {
@@ -22,6 +22,7 @@ namespace DesktopProfiles
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length > 0 && args[0] == "--apply-update") return UpdateInstaller.Apply(args);
             if (args.Length == 1 && (args[0] == "--install" || args[0] == "--install-quiet"))
             {
                 bool interactive = args[0] == "--install";
@@ -40,6 +41,7 @@ namespace DesktopProfiles
                     return 1;
                 }
             }
+            Task.Run(delegate { UpdateInstaller.CleanStaleHelpers(); });
             Application.Run(new AccountsWindow(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
             return 0;
         }
@@ -62,6 +64,10 @@ namespace DesktopProfiles
         private readonly Button rename;
         private readonly Button open;
         private readonly Label hint;
+        private readonly LinkLabel updates;
+        private readonly CancellationTokenSource updateLifetime = new CancellationTokenSource();
+        private Task<UpdateRelease> activeCheck;
+        private static readonly Version CurrentVersion = new Version(typeof(Program).Assembly.GetName().Version.ToString(3));
         private bool opening;
 
         internal AccountsWindow(string localAppData)
@@ -99,12 +105,11 @@ namespace DesktopProfiles
                 Text = "Choose an app and account", AutoSize = true, Font = new Font(Font.FontFamily, 19),
                 Margin = Padding.Empty
             };
-            var updates = new LinkLabel { Text = "Updates", AutoSize = true, Anchor = AnchorStyles.Right,
-                AccessibleDescription = "View the latest release on GitHub.", LinkColor = Accent };
+            updates = new LinkLabel { Text = "Updates", AutoSize = true, Anchor = AnchorStyles.Right,
+                AccessibleDescription = "Check for and install Desktop Profiles updates.", LinkColor = Accent };
             updates.LinkClicked += delegate {
-                try { Process.Start(new ProcessStartInfo("https://github.com/Real-TTX/DesktopProfiles/releases/latest") {
-                    UseShellExecute = true }); }
-                catch (Exception ex) { ShowError(ex); }
+                using (var dialog = new UpdateWindow(CurrentVersion, CheckForUpdates))
+                    if (dialog.ShowDialog(this) == DialogResult.OK) Close();
             };
             header.Controls.Add(heading, 0, 0);
             header.Controls.Add(updates, 1, 0);
@@ -187,7 +192,7 @@ namespace DesktopProfiles
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             add = ActionButton("Add a&ccount…", false);
             rename = ActionButton("&Rename…", false);
-            open = ActionButton("&Launch", true);
+            open = ActionButton("&Launch desktop app", true);
             add.Click += delegate { EditName(true); };
             rename.Click += delegate { EditName(false); };
             open.Click += async delegate { await OpenSelected(); };
@@ -195,7 +200,28 @@ namespace DesktopProfiles
             actions.Controls.Add(rename, 1, 0);
             actions.Controls.Add(open, 3, 0);
             layout.Controls.Add(actions, 0, 5);
-            Shown += delegate { LoadApps(null); apps.Focus(); };
+            Shown += async delegate {
+                LoadApps(null);
+                apps.Focus();
+                try { await CheckForUpdates(); }
+                catch (Exception) { /* A manual check displays network or release errors. */ }
+            };
+            FormClosed += delegate { updateLifetime.Cancel(); updateLifetime.Dispose(); };
+        }
+
+        private Task<UpdateRelease> CheckForUpdates()
+        {
+            if (activeCheck == null || activeCheck.IsCompleted) activeCheck = FetchRelease();
+            return activeCheck;
+        }
+
+        private async Task<UpdateRelease> FetchRelease()
+        {
+            var token = updateLifetime.Token;
+            var release = await UpdateService.CheckAsync(CurrentVersion, token);
+            if (!token.IsCancellationRequested && !IsDisposed)
+                updates.Text = release == null ? "Updates" : "Update available";
+            return release;
         }
 
         private DesktopApp SelectedApp
@@ -273,12 +299,13 @@ namespace DesktopProfiles
             bool terminal = app != null && app.IsTerminal;
             workspace.Visible = terminal;
             workspace.Enabled = !opening;
-            open.Text = terminal ? "Open &terminal" : "&Launch";
+            open.Text = terminal ? "Open &terminal" : "&Launch desktop app";
             open.Enabled = !opening && profile != null;
             rename.Enabled = open.Enabled;
             add.Enabled = !opening && store != null;
             accounts.Enabled = !opening;
             apps.Enabled = addApp.Enabled = !opening;
+            updates.Enabled = !opening;
             if (opening) return;
             if (profile == null || app == null) hint.Text = "Select an account.";
             else if (terminal && profile.IsDefault) hint.Text = "Opens " + app.Name + " with your usual CLI settings and sign-in.";
