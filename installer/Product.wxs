@@ -1,0 +1,33 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Desktop Profiles" Manufacturer="Real-TTX" Version="$(var.Version)"
+           UpgradeCode="8AB6405E-0A89-4EBE-94F3-34EA6F2262EC" Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Desktop Profiles is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+    <Icon Id="ProductIcon" SourceFile="..\DesktopProfiles.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="DesktopProfiles">
+          <Component Id="Launcher" Guid="6032FEB3-C13F-4388-BEEF-3DEE4AA77DD0">
+            <File Id="GuiExe" Source="DesktopProfiles.exe" />
+            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Desktop Profiles"
+                      Target="[#GuiExe]" WorkingDirectory="INSTALLFOLDER" Description="Launch apps with separate profiles" />
+            <RegistryValue Root="HKCU" Key="Software\DesktopProfiles\Installer" Name="GUI" Type="integer" Value="1" KeyPath="yes" />
+            <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+          </Component>
+          <Component Id="CommandLine" Guid="DB044F90-919E-4377-9BCF-1CF1ABA58484">
+            <File Id="CliExe" Source="desktop-profiles.exe" />
+            <Environment Id="UserPath" Name="Path" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no" />
+            <RegistryValue Root="HKCU" Key="Software\DesktopProfiles\Installer" Name="CLI" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Application" Title="Desktop Profiles">
+      <ComponentRef Id="Launcher" />
+      <ComponentRef Id="CommandLine" />
+    </Feature>
+  </Package>
+</Wix>

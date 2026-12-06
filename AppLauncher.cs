@@ -17,9 +17,19 @@ namespace DesktopProfiles
 
         internal static void Open(DesktopApp app, string dataDirectory)
         {
+            Open(app, dataDirectory, null);
+        }
+
+        internal static void Open(DesktopApp app, string dataDirectory, string workingDirectory)
+        {
+            if (app.IsTerminal)
+            {
+                CliLauncher.Open(app, dataDirectory, workingDirectory);
+                return;
+            }
             string executable = app.Id == "claude" ? ResolveClaudeExecutable() : AppCatalog.FindDesktopExecutable(app);
             if (String.IsNullOrEmpty(executable) || !File.Exists(executable))
-                throw new InvalidOperationException(app.Name + " wurde am registrierten Installationsort nicht gefunden.");
+                throw new InvalidOperationException(app.Name + " could not be found at its registered installation path.");
             string profile = dataDirectory == null ? null : NormalizePath(dataDirectory);
             string arguments = "";
             if (profile != null)
@@ -41,7 +51,8 @@ namespace DesktopProfiles
             var start = new ProcessStartInfo
             {
                 FileName = launchPath,
-                WorkingDirectory = Path.GetDirectoryName(executable),
+                WorkingDirectory = String.IsNullOrEmpty(workingDirectory)
+                    ? Path.GetDirectoryName(executable) : Path.GetFullPath(workingDirectory),
                 UseShellExecute = false,
                 Arguments = arguments
             };
@@ -52,8 +63,8 @@ namespace DesktopProfiles
             }
             catch (Win32Exception error)
             {
-                throw new InvalidOperationException(app.Name + " konnte nicht gestartet werden. " +
-                    "Prüfe, ob sich die App über das Windows-Startmenü öffnen lässt.", error);
+                throw new InvalidOperationException(app.Name + " could not be started. " +
+                    "Check whether the app opens from the Windows Start menu.", error);
             }
             if (profile == null)
                 return;
@@ -73,8 +84,8 @@ namespace DesktopProfiles
                 Thread.Sleep(500);
             } while (timer.Elapsed < TimeSpan.FromSeconds(25));
 
-            throw new InvalidOperationException(app.Name + " hat den gewählten Profilordner beim Start nicht bestätigt. " +
-                "Prüfe die Profilunterstützung und etwaige App-Richtlinien. Bei einem langsamen Start kannst du es erneut versuchen.");
+            throw new InvalidOperationException(app.Name + " did not confirm the requested profile directory at startup. " +
+                "Check that the app supports separate profiles and that its policies allow them. If startup is slow, try again.");
         }
 
         private static void CheckBrowserPolicy(string name, string executable, string profile)
@@ -94,8 +105,8 @@ namespace DesktopProfiles
                         string mandatory = key == null ? null : key.GetValue("UserDataDir") as string;
                         if (!String.IsNullOrWhiteSpace(mandatory) &&
                             !String.Equals(mandatory.TrimEnd('\\', '/'), profile, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidOperationException("Eine Windows-Richtlinie (UserDataDir) schreibt den Profilordner für " +
-                                name + " vor. Dieses Profil kann damit nicht geöffnet werden.");
+                            throw new InvalidOperationException("A Windows policy (UserDataDir) sets a fixed profile directory for " +
+                                name + " vor. The selected profile cannot be opened.");
                     }
         }
 
@@ -103,18 +114,26 @@ namespace DesktopProfiles
         // Its installation path also identifies the executable used by Electron's child processes.
         private static string ResolveClaudeExecutable()
         {
+            string path = FindPackagedExecutable(FamilyName, "Claude", @"app\Claude.exe");
+            if (path != null) return path;
+            throw new InvalidOperationException("The Claude Desktop package could not be found. " +
+                "Install the Windows version from claude.com/download.");
+        }
+
+        internal static string FindPackagedExecutable(string family, string appId, string relativeExecutable)
+        {
             dynamic shell = null, folder = null, app = null;
             try
             {
                 shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true));
                 folder = shell.NameSpace("shell:AppsFolder");
-                app = folder.ParseName(FamilyName + "!Claude");
-                if (app != null && (string)app.ExtendedProperty("System.AppUserModel.PackageFamilyName") == FamilyName)
+                app = folder.ParseName(family + "!" + appId);
+                if (app != null && (string)app.ExtendedProperty("System.AppUserModel.PackageFamilyName") == family)
                 {
                     string root = (string)app.ExtendedProperty("System.AppUserModel.PackageInstallPath");
                     if (!String.IsNullOrEmpty(root) && Path.IsPathRooted(root))
                     {
-                        string executable = Path.Combine(root, "app", "Claude.exe");
+                        string executable = Path.Combine(root, relativeExecutable);
                         if (File.Exists(executable))
                             return executable;
                     }
@@ -126,8 +145,7 @@ namespace DesktopProfiles
                 ReleaseComObject((object)folder);
                 ReleaseComObject((object)shell);
             }
-            throw new InvalidOperationException("Das Windows-Paket von Claude Desktop wurde nicht gefunden. " +
-                "Installiere die aktuelle Windows-Version von claude.com/download.");
+            return null;
         }
 
         private static void ReleaseComObject(object instance)
@@ -178,8 +196,8 @@ namespace DesktopProfiles
             }
             catch (ManagementException error)
             {
-                throw new InvalidOperationException("Windows konnte das gestartete App-Profil nicht prüfen. " +
-                    "Die Prozessabfrage über WMI ist fehlgeschlagen.", error);
+                throw new InvalidOperationException("Windows could not verify the app profile. " +
+                    "The WMI process query failed.", error);
             }
             return false;
         }

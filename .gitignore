@@ -1,4 +1,7 @@
 /DesktopProfiles.exe
+/desktop-profiles.exe
+/DesktopProfiles-Setup.exe
+/installer/.wix/
 /.build-*
 /dist/
 /artifacts/

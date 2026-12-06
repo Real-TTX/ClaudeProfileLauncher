@@ -1,36 +1,37 @@
 ﻿$ErrorActionPreference = 'Stop'
-
 $framework = if ([Environment]::Is64BitOperatingSystem) { 'Framework64' } else { 'Framework' }
 $compiler = Join-Path $env:WINDIR "Microsoft.NET\$framework\v4.0.30319\csc.exe"
-if (-not [IO.File]::Exists($compiler)) {
-    throw 'Zum Bauen wird der C#-Compiler von .NET Framework 4.x benötigt.'
-}
+if (-not [IO.File]::Exists($compiler)) { throw 'The .NET Framework 4.x C# compiler is required.' }
 
 $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Sort-Object Name |
     ForEach-Object { $_.FullName })
-$output = Join-Path $PSScriptRoot 'DesktopProfiles.exe'
-$stagingDir = Join-Path $PSScriptRoot ('.build-' + [guid]::NewGuid().ToString('N'))
-$staged = Join-Path $stagingDir 'DesktopProfiles.exe'
+$stage = Join-Path $PSScriptRoot ('.build-' + [guid]::NewGuid().ToString('N'))
+$names = @('DesktopProfiles.exe', 'desktop-profiles.exe', 'DesktopProfiles-Setup.exe')
+$icon = Join-Path $PSScriptRoot 'DesktopProfiles.ico'
 $options = @(
-    '/nologo', '/target:winexe', '/platform:anycpu', '/langversion:5', '/codepage:65001', '/optimize+',
+    '/nologo', '/platform:anycpu', '/langversion:5', '/codepage:65001', '/utf8output', '/optimize+',
     '/reference:System.Management.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
-    '/reference:Microsoft.CSharp.dll',
-    "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')",
-    "/win32icon:$(Join-Path $PSScriptRoot 'DesktopProfiles.ico')",
-    "/out:$staged"
+    "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')", "/win32icon:$icon"
 )
-
-$null = [IO.Directory]::CreateDirectory($stagingDir)
+$null = [IO.Directory]::CreateDirectory($stage)
 try {
-    & $compiler @options @sources
-    if ($LASTEXITCODE -ne 0) { throw "Der Build ist fehlgeschlagen (Compiler-Code $LASTEXITCODE)." }
-    if ([IO.File]::Exists($output)) {
-        [IO.File]::Replace($staged, $output, [System.Management.Automation.Language.NullString]::Value)
-    } else {
-        [IO.File]::Move($staged, $output)
+    & $compiler @options /target:winexe "/out:$(Join-Path $stage $names[0])" @sources
+    if ($LASTEXITCODE -ne 0) { throw "GUI compilation failed ($LASTEXITCODE)." }
+    & $compiler @options /target:exe /main:DesktopProfiles.CliProgram "/out:$(Join-Path $stage $names[1])" @sources (Join-Path $PSScriptRoot 'cli\Program.cs')
+    if ($LASTEXITCODE -ne 0) { throw "CLI compilation failed ($LASTEXITCODE)." }
+    & (Join-Path $PSScriptRoot 'installer\Build-Setup.ps1') -OutputDirectory $stage
+
+    foreach ($name in $names) {
+        $compiled = Join-Path $stage $name
+        $target = Join-Path $PSScriptRoot $name
+        if ([IO.File]::Exists($target)) {
+            [IO.File]::Replace($compiled, $target, [System.Management.Automation.Language.NullString]::Value)
+        } else {
+            [IO.File]::Move($compiled, $target)
+        }
+        Write-Host "Built $target"
     }
-    Write-Host "Erstellt: $output"
 } finally {
-    if ([IO.File]::Exists($staged)) { [IO.File]::Delete($staged) }
-    [IO.Directory]::Delete($stagingDir)
+    foreach ($name in $names) { [IO.File]::Delete((Join-Path $stage $name)) }
+    [IO.Directory]::Delete($stage)
 }

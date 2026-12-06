@@ -22,6 +22,20 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "C# compilation failed ($LASTEXITCODE)." }
     & $exe $scratch
     if ($LASTEXITCODE -ne 0) { throw "Profile store tests failed ($LASTEXITCODE)." }
+
+    $bin = Join-Path $scratch 'Mock tools'
+    [void][IO.Directory]::CreateDirectory($bin)
+    $probe = Join-Path $bin 'claude.exe'
+    & $compiler /nologo /target:exe "/out:$probe" (Join-Path $PSScriptRoot 'TerminalProbe.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Terminal probe compilation failed.' }
+    # Exercise both native Windows CLIs and an npm-style command shim.
+    [IO.File]::WriteAllText((Join-Path $bin 'codex.cmd'), "@echo off`r`n`"%~dp0claude.exe`"`r`n", [Text.Encoding]::ASCII)
+    $cliTests = Join-Path $scratch 'CliTests.exe'
+    $sources = @(Get-ChildItem -LiteralPath $project -Filter '*.cs' -File | ForEach-Object { $_.FullName })
+    & $compiler /nologo /codepage:65001 /target:exe /main:DesktopProfiles.CliTests "/out:$cliTests" /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.CSharp.dll @sources (Join-Path $project 'cli\Program.cs') (Join-Path $PSScriptRoot 'CliTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'CLI test compilation failed.' }
+    & $cliTests $scratch
+    if ($LASTEXITCODE -ne 0) { throw "CLI tests failed ($LASTEXITCODE)." }
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force
 }

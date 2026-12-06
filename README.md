@@ -1,54 +1,62 @@
 # Desktop Profiles
 
-Ein Windows-Launcher für mehrere Konten in derselben Desktop-App. Wähle eine App, dann ein Konto wie „Arbeit“ oder „Privat“ und klicke auf **Starten**. Jedes angelegte Konto erhält einen eigenen lokalen Profilordner. Die Anmeldung findet in der Original-App statt.
+Choose an account before opening a desktop app or a command-line tool on Windows. Keep separate Work and Personal profiles for the same app. Sign in directly in the app or terminal the first time you open a profile.
 
-![App- und Kontoauswahl in Desktop Profiles](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/launcher.png)
+**[Download the Windows installer](https://github.com/Real-TTX/DesktopProfiles/releases/latest/download/DesktopProfiles-Setup.exe)** · [Portable ZIP and release notes](https://github.com/Real-TTX/DesktopProfiles/releases/latest)
 
-## Installieren
+![Desktop Profiles account picker](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/launcher.png)
 
-1. Lade **DesktopProfiles-Windows.zip** aus dem [aktuellen GitHub-Release](https://github.com/Real-TTX/DesktopProfiles/releases/latest) herunter und entpacke es.
-2. Öffne **Installieren.cmd**. Danach findest du **Desktop Profiles** im Windows-Startmenü. Die Installation gilt für deinen Windows-Benutzer.
-3. Für die portable Verwendung kannst du **DesktopProfiles.exe** direkt aus dem entpackten Ordner starten.
+## Install or update
 
-## Ein Konto starten
+Run **DesktopProfiles-Setup.exe**. Setup installs the account picker and the `desktop-profiles` command for your Windows user. Open **Desktop Profiles** from Start or open a new terminal to use the command. To upgrade, close the picker and run the new setup. Existing profiles, saved account names and Claude-Konten data carry over. Windows **Installed apps** can uninstall the launcher while keeping your accounts.
 
-1. Wähle die installierte App in der Liste. Mit **Standardkonto** öffnest du ihr bisheriges Standardprofil.
-2. Wähle **Konto hinzufügen…** und vergib einen Namen. **Konto anlegen** wählt das neue Konto aus.
-3. Klicke auf **Starten**. Warte bei der ersten Anmeldung, bis der Launcher das gewählte Profil bestätigt hat. Melde dich anschließend im zugehörigen App-Fenster an.
-4. Bei späteren Starts genügt ein Doppelklick auf das Konto. Mit **Umbenennen…** kannst du seinen Anzeigenamen jederzeit ändern.
+For portable use, extract **DesktopProfiles-Windows.zip** and run **DesktopProfiles.exe**. In PowerShell, use `.\desktop-profiles.exe` from the extracted directory for the command-line interface.
 
-| App | Hinweise |
-| --- | --- |
-| Claude Desktop | Unterstützt das offizielle Windows-Paket (MSIX). Konten aus dem bisherigen Starter **Claude-Konten** erscheinen automatisch. |
-| Microsoft Edge und Google Chrome | Jedes Konto verwendet einen eigenen Browser-Datenordner. Eine feste Unternehmensrichtlinie für den Datenordner kann die Auswahl sperren. |
-| Visual Studio Code | Jedes zusätzliche Konto bekommt eigene Benutzerdaten und einen eigenen Erweiterungsordner. |
-| Weitere Chromium- oder Electron-Apps | Über **App hinzufügen…** die Haupt-EXE auswählen. Die App muss `--user-data-dir` für eigene Profile unterstützen. Der Launcher prüft beim Start den Profilpfad eines Renderers der betreffenden App. |
+## Open a terminal with an account
 
-Bei Claude kann die Browseranmeldung einen Link an das Standardfenster zurückgeben. Wähle im Browser **Mit Code anmelden**, falls angeboten, und trage den Code in dem Claude-Fenster ein, das du über den Launcher geöffnet hast. [Claude-Anmeldehilfe](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
+1. Install the CLI you want to use, then choose **Claude Code** or **Codex CLI** from the app list.
+2. Select **Add account…** and name the profile, for example **Work**. The default account uses the CLI’s existing configuration.
+3. Choose a **Working folder** and select **Open terminal**. A new interactive terminal opens in that folder under the selected profile.
+4. Sign in through the tool on first use. Later launches reuse that profile’s configuration. Claude Desktop and Claude Code have separate account lists and sign-ins.
 
-Die Profile trennen die Daten, die eine App in ihrem Profilordner verwaltet. Windows-Anmeldeinformationen, betriebssystemweite Dienste, externe Werkzeuge und Projektdateien können von mehreren Profilen gemeinsam verwendet werden. Wie eine App Anmeldungen speichert und wie lange eine Sitzung gültig bleibt, entscheidet die App. [Chromium-Profilordner](https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md) · [Edge-Richtlinie](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/userdatadir) · [VS-Code-Startoptionen](https://code.visualstudio.com/docs/configure/command-line)
+Named Claude Code profiles get a dedicated `CLAUDE_CONFIG_DIR`; named Codex profiles get a dedicated `CODEX_HOME`. Apps still run as your Windows user and can use shared resources such as project files and system services. Organization policies and the tool’s own authentication settings also apply. [Claude Code configuration](https://code.claude.com/docs/en/settings) · [Codex authentication](https://developers.openai.com/codex/auth/)
 
-## Updates und lokale Daten
-
-**Updates** im Launcher öffnet das aktuelle GitHub-Release. Schließe den Launcher und führe **Installieren.cmd** aus dem neu entpackten Paket aus. Die Ziel-Apps behalten ihren jeweiligen Updatekanal. Hat ein Update die EXE einer selbst hinzugefügten App verschoben, kannst du sie beim nächsten Start neu auswählen. Ihre Kontoordner bleiben dabei zugeordnet.
-
-| Daten | Speicherort |
-| --- | --- |
-| Installierter Launcher | `%LOCALAPPDATA%\Programs\DesktopProfiles` |
-| Eigene App-Einträge | `%LOCALAPPDATA%\DesktopProfiles\Apps` |
-| Kontonamen und zusätzliche Profile pro App | `%LOCALAPPDATA%\DesktopProfiles\Daten\<App-ID>\` |
-| Claude-Konten, auch aus dem bisherigen Starter | `%LOCALAPPDATA%\ClaudeKonten\` |
-
-Für das Standardkonto verwendet die jeweilige App ihren regulären Speicherort.
-
-## Entwickeln
-
-Die folgenden Befehle bauen und prüfen den Quellcode unter Windows mit dem C#-Compiler des .NET Framework 4.x.
+## Use the launcher from PowerShell or Command Prompt
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Build.ps1
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Run.ps1
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Paketieren.ps1
+desktop-profiles apps
+desktop-profiles add claude-code "Work"
+desktop-profiles profiles claude-code
+desktop-profiles open claude-code --profile "Work" --cwd .
 ```
 
-Der Build erstellt `DesktopProfiles.exe`. Das geprüfte Release-Paket liegt in `dist\DesktopProfiles-Windows.zip`. GitHub Actions baut und testet Änderungen unter Windows. Ein gepushter Versionstag wie `v1.0.0` veröffentlicht das zugehörige ZIP als Release.
+The same commands work with `codex` and desktop app IDs such as `edge`. Omit `--profile` to open the default account. Use `--id ID` from the account list for scripts that should continue to work after an account is renamed. Terminal launches use the shell’s current directory unless you supply `--cwd`. Run `desktop-profiles --help` for the command reference.
+
+## Desktop apps
+
+Select the app and account, then **Launch**, or double-click the account. The default account opens the app’s usual profile. For a new named account, wait for the launcher to confirm the profile before signing in.
+
+| App | Profile behavior |
+| --- | --- |
+| Claude Desktop | Opens the official Windows MSIX package. Existing accounts from the earlier **Claude-Konten** launcher appear automatically. |
+| Microsoft Edge and Google Chrome | Each named account gets its own browser data directory. A mandatory browser policy may prescribe a fixed directory. |
+| Visual Studio Code | Each named account gets its own user-data and extensions directories. |
+| Other Chromium or Electron apps | Use **Add app…** to select the main executable. The app must honor `--user-data-dir`. If an update moves a custom executable, the picker lets you reconnect it to its existing profiles. |
+
+Windows uses a shared handler for Claude Desktop sign-in links. If your browser offers **Log in with code**, use it and enter the code in the intended Claude window. [Claude sign-in help](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
+
+## Local data
+
+Per-app names and profile folders live under `%LOCALAPPDATA%\DesktopProfiles\Daten\<app-id>`. Claude Desktop profiles retain the original `%LOCALAPPDATA%\ClaudeKonten\` location. Custom app registrations live under `%LOCALAPPDATA%\DesktopProfiles\Apps`. The built-in **Updates** link opens the latest launcher release. Each target app keeps its own update channel.
+
+## Build and test
+
+On Windows, run these commands from the repository root. Building the executables uses Windows PowerShell and the .NET Framework C# compiler. Building the setup package also requires the .NET SDK 9 or later and access to NuGet for the pinned WiX toolset.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Build.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\tests\Run.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Package.ps1
+```
+
+GitHub Actions builds and tests pushes and pull requests on Windows. Pushing a version tag publishes the setup executable and portable ZIP under Releases.

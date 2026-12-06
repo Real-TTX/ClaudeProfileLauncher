@@ -9,9 +9,9 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Desktop Profiles")]
 [assembly: AssemblyProduct("Desktop Profiles")]
-[assembly: AssemblyDescription("Windows-Launcher für Apps mit mehreren Konten")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyDescription("Windows launcher for desktop apps and command-line tools with multiple accounts")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace DesktopProfiles
 {
@@ -28,7 +28,7 @@ namespace DesktopProfiles
                 try
                 {
                     Installer.Install();
-                    if (interactive) MessageBox.Show("Desktop Profiles ist im Windows-Startmenü verfügbar.",
+                    if (interactive) MessageBox.Show("You can now open Desktop Profiles from the Windows Start menu.",
                         "Desktop Profiles", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
@@ -56,6 +56,8 @@ namespace DesktopProfiles
         private readonly ComboBox apps;
         private readonly Button addApp;
         private readonly ListView accounts;
+        private readonly TableLayoutPanel workspace;
+        private readonly TextBox workingFolder;
         private readonly Button add;
         private readonly Button rename;
         private readonly Button open;
@@ -78,12 +80,13 @@ namespace DesktopProfiles
 
             var layout = new TableLayoutPanel {
                 Dock = DockStyle.Fill, Padding = new Padding(24, 21, 24, 20),
-                ColumnCount = 1, RowCount = 5
+                ColumnCount = 1, RowCount = 6
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
@@ -93,11 +96,11 @@ namespace DesktopProfiles
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var heading = new Label {
-                Text = "App und Konto auswählen", AutoSize = true, Font = new Font(Font.FontFamily, 19),
+                Text = "Choose an app and account", AutoSize = true, Font = new Font(Font.FontFamily, 19),
                 Margin = Padding.Empty
             };
             var updates = new LinkLabel { Text = "Updates", AutoSize = true, Anchor = AnchorStyles.Right,
-                AccessibleDescription = "Öffnet die aktuelle Version auf GitHub.", LinkColor = Accent };
+                AccessibleDescription = "View the latest release on GitHub.", LinkColor = Accent };
             updates.LinkClicked += delegate {
                 try { Process.Start(new ProcessStartInfo("https://github.com/Real-TTX/DesktopProfiles/releases/latest") {
                     UseShellExecute = true }); }
@@ -118,19 +121,19 @@ namespace DesktopProfiles
                 Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 8, 0) };
             apps.SelectedIndexChanged += delegate { SelectApp(); };
             chooser.Controls.Add(apps, 1, 0);
-            addApp = ActionButton("App hinzufügen…", false);
+            addApp = ActionButton("Add app…", false);
             addApp.Margin = Padding.Empty;
             addApp.Click += delegate { AddApplication(); };
             chooser.Controls.Add(addApp, 2, 0);
             layout.Controls.Add(chooser, 0, 1);
 
             accounts = new ListView {
-                AccessibleName = "Konten der ausgewählten App", Dock = DockStyle.Fill, View = View.Details,
+                AccessibleName = "Accounts for the selected app", Dock = DockStyle.Fill, View = View.Details,
                 FullRowSelect = true, MultiSelect = false, HideSelection = false,
                 HeaderStyle = ColumnHeaderStyle.Nonclickable, Margin = Padding.Empty
             };
-            accounts.Columns.Add("Kontoname", 290);
-            accounts.Columns.Add("Profil", 230);
+            accounts.Columns.Add("Account", 290);
+            accounts.Columns.Add("Profile", 230);
             accounts.Resize += delegate {
                 int width = Math.Max(240, accounts.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4);
                 accounts.Columns[0].Width = width * 54 / 100;
@@ -140,11 +143,41 @@ namespace DesktopProfiles
             accounts.ItemActivate += async delegate { await OpenSelected(); };
             layout.Controls.Add(accounts, 0, 2);
 
+            workspace = new TableLayoutPanel {
+                Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1,
+                Visible = false, Margin = new Padding(0, 10, 0, 0)
+            };
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            workspace.Controls.Add(new Label {
+                Text = "Working folder", AutoSize = true, Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 0, 10, 0)
+            }, 0, 0);
+            workingFolder = new TextBox {
+                ReadOnly = true, AccessibleName = "Working folder",
+                Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 8, 0)
+            };
+            workspace.Controls.Add(workingFolder, 1, 0);
+            var browse = ActionButton("&Browse…", false);
+            browse.Margin = Padding.Empty;
+            browse.Click += delegate {
+                using (var dialog = new FolderBrowserDialog {
+                    Description = "Choose the working folder for this terminal session.",
+                    SelectedPath = workingFolder.Text
+                }) {
+                    if (dialog.ShowDialog(this) == DialogResult.OK) workingFolder.Text = dialog.SelectedPath;
+                }
+            };
+            workspace.Controls.Add(browse, 2, 0);
+            layout.Controls.Add(workspace, 0, 3);
+
             hint = new Label {
                 AutoSize = true, Dock = DockStyle.Fill, ForeColor = Muted,
                 Margin = new Padding(0, 12, 0, 16), MinimumSize = new Size(0, 43)
             };
-            layout.Controls.Add(hint, 0, 3);
+            layout.Controls.Add(hint, 0, 4);
 
             var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
                 ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
@@ -152,16 +185,16 @@ namespace DesktopProfiles
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            add = ActionButton("&Konto hinzufügen…", false);
-            rename = ActionButton("&Umbenennen…", false);
-            open = ActionButton("&Starten", true);
+            add = ActionButton("Add a&ccount…", false);
+            rename = ActionButton("&Rename…", false);
+            open = ActionButton("&Launch", true);
             add.Click += delegate { EditName(true); };
             rename.Click += delegate { EditName(false); };
             open.Click += async delegate { await OpenSelected(); };
             actions.Controls.Add(add, 0, 0);
             actions.Controls.Add(rename, 1, 0);
             actions.Controls.Add(open, 3, 0);
-            layout.Controls.Add(actions, 0, 4);
+            layout.Controls.Add(actions, 0, 5);
             Shown += delegate { LoadApps(null); apps.Focus(); };
         }
 
@@ -197,13 +230,13 @@ namespace DesktopProfiles
         private void AddApplication()
         {
             using (var file = new OpenFileDialog {
-                Title = "Programm für separate Chromium- oder Electron-Profile auswählen",
-                Filter = "Windows-Programme (*.exe)|*.exe", CheckFileExists = true })
+                Title = "Choose a Chromium or Electron app",
+                Filter = "Windows applications (*.exe)|*.exe", CheckFileExists = true })
             {
                 if (file.ShowDialog(this) != DialogResult.OK) return;
-                using (var name = new NameWindow("App hinzufügen", "&App-Name",
+                using (var name = new NameWindow("Add app", "&App name",
                     Path.GetFileNameWithoutExtension(file.FileName),
-                    "Die App muss den Startparameter --user-data-dir für getrennte Profile unterstützen.", "Hinzufügen"))
+                    "The app must support --user-data-dir to open a separate profile.", "Add app"))
                 {
                     while (name.ShowDialog(this) == DialogResult.OK)
                     {
@@ -236,15 +269,23 @@ namespace DesktopProfiles
         {
             var profile = Selected;
             if (open == null) return;
+            var app = SelectedApp;
+            bool terminal = app != null && app.IsTerminal;
+            workspace.Visible = terminal;
+            workspace.Enabled = !opening;
+            open.Text = terminal ? "Open &terminal" : "&Launch";
             open.Enabled = !opening && profile != null;
             rename.Enabled = open.Enabled;
             add.Enabled = !opening && store != null;
             accounts.Enabled = !opening;
             apps.Enabled = addApp.Enabled = !opening;
             if (opening) return;
-            if (profile == null) hint.Text = "Wähle ein Konto aus.";
-            else if (profile.IsDefault) hint.Text = "Öffnet das vorhandene Standardprofil von " + SelectedApp.Name + ".";
-            else hint.Text = "Öffnet " + SelectedApp.Name + " mit einem eigenen Datenordner für „" + profile.Name + "“.";
+            if (profile == null || app == null) hint.Text = "Select an account.";
+            else if (terminal && profile.IsDefault) hint.Text = "Opens " + app.Name + " with your usual CLI settings and sign-in.";
+            else if (terminal) hint.Text = "Opens " + app.Name + " in a terminal with separate settings for “" +
+                profile.Name + "”. Sign in from the terminal.";
+            else if (profile.IsDefault) hint.Text = "Opens " + app.Name + " with its existing default profile.";
+            else hint.Text = "Opens " + app.Name + " with a separate data folder for “" + profile.Name + "”.";
         }
 
         private void ShowError(Exception ex)
@@ -264,7 +305,7 @@ namespace DesktopProfiles
                     foreach (var profile in profiles)
                     {
                         var row = new ListViewItem(profile.Name);
-                        row.SubItems.Add(profile.IsDefault ? "Standardprofil der App" : "Eigenes Profil");
+                        row.SubItems.Add(profile.IsDefault ? "App default" : "Separate profile");
                         row.Tag = profile;
                         accounts.Items.Add(row);
                         if (profile.Id == selectedId || (selectedId == null && profile.IsDefault))
@@ -285,9 +326,10 @@ namespace DesktopProfiles
         {
             var profile = create ? null : Selected;
             if (opening || (!create && profile == null)) return;
-            using (var dialog = new NameWindow(create ? "Konto hinzufügen" : "Konto umbenennen", "&Kontoname",
-                create ? "" : profile.Name, create ? "Melde dich nach dem ersten Start im neuen App-Fenster an." : null,
-                create ? "Konto anlegen" : "Speichern"))
+            string help = SelectedApp.IsTerminal ? "Sign in from this account’s terminal on first launch."
+                : "Sign in from this account’s app window on first launch.";
+            using (var dialog = new NameWindow(create ? "Add account" : "Rename account", "&Account name",
+                create ? "" : profile.Name, create ? help : null, create ? "Create account" : "Save"))
             {
                 while (dialog.ShowDialog(this) == DialogResult.OK)
                 {
@@ -309,8 +351,8 @@ namespace DesktopProfiles
             if (app.CustomExecutable != null && !File.Exists(app.CustomExecutable))
             {
                 using (var file = new OpenFileDialog {
-                    Title = app.Name + " wurde verschoben. Wähle die aktuelle Programmdatei.",
-                    Filter = "Windows-Programme (*.exe)|*.exe", CheckFileExists = true })
+                    Title = "Locate the executable for " + app.Name,
+                    Filter = "Windows applications (*.exe)|*.exe", CheckFileExists = true })
                 {
                     if (file.ShowDialog(this) != DialogResult.OK) return;
                     try
@@ -323,12 +365,14 @@ namespace DesktopProfiles
             }
             opening = true;
             SetState();
-            hint.Text = profile.IsDefault ? app.Name + " wird geöffnet …" :
-                "Profil „" + profile.Name + "“ wird geprüft. Warte vor der Anmeldung auf die Bestätigung.";
+            string directory = app.IsTerminal ? workingFolder.Text : null;
+            if (app.IsTerminal) hint.Text = "Opening " + app.Name + " in a terminal…";
+            else if (profile.IsDefault) hint.Text = "Opening " + app.Name + "…";
+            else hint.Text = "Checking the profile for “" + profile.Name + "”. Wait for confirmation before signing in.";
             bool opened = false;
             try
             {
-                await Task.Run(delegate { AppLauncher.Open(app, profile.DataDirectory); });
+                await Task.Run(delegate { AppLauncher.Open(app, profile.DataDirectory, directory); });
                 opened = true;
             }
             catch (Exception ex) { if (!IsDisposed) ShowError(ex); }
@@ -338,9 +382,11 @@ namespace DesktopProfiles
                 if (!IsDisposed)
                 {
                     SetState();
-                    if (opened && !profile.IsDefault)
-                        hint.Text = app.Name + " mit Profil „" + profile.Name + "“ geöffnet." +
-                            (app.Id == "claude" ? " Wähle bei der ersten Anmeldung im Browser „Mit Code anmelden“, falls angeboten." : "");
+                    if (opened && app.IsTerminal)
+                        hint.Text = "Started a terminal for " + app.Name + " using “" + profile.Name + "”.";
+                    else if (opened && !profile.IsDefault)
+                        hint.Text = app.Name + " opened with the profile “" + profile.Name + "”." +
+                            (app.Id == "claude" ? " If the browser offers “Log in with code”, enter that code in this profile’s Claude window." : "");
                 }
             }
         }
@@ -378,7 +424,7 @@ namespace DesktopProfiles
             var actions = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft,
                 Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 18, 0, 0) };
             var ok = AccountsWindow.ActionButton(submit, true);
-            var cancel = AccountsWindow.ActionButton("Abbrechen", false);
+            var cancel = AccountsWindow.ActionButton("Cancel", false);
             ok.DialogResult = DialogResult.OK;
             cancel.DialogResult = DialogResult.Cancel;
             actions.Controls.Add(ok);

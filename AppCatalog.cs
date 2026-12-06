@@ -13,6 +13,7 @@ namespace DesktopProfiles
         internal readonly string Id;
         internal readonly string Name;
         internal readonly string CustomExecutable;
+        internal bool IsTerminal { get { return Id == "claude-code" || Id == "codex"; } }
 
         internal DesktopApp(string id, string name, string customExecutable = null)
         {
@@ -31,7 +32,8 @@ namespace DesktopProfiles
         {
             var result = new List<DesktopApp> {
                 new DesktopApp("claude", "Claude Desktop"), new DesktopApp("edge", "Microsoft Edge"),
-                new DesktopApp("chrome", "Google Chrome"), new DesktopApp("vscode", "Visual Studio Code")
+                new DesktopApp("chrome", "Google Chrome"), new DesktopApp("vscode", "Visual Studio Code"),
+                new DesktopApp("claude-code", "Claude Code"), new DesktopApp("codex", "Codex CLI")
             };
             if (!Directory.Exists(AppDirectory)) return result;
 
@@ -57,7 +59,7 @@ namespace DesktopProfiles
         internal static DesktopApp RelinkCustom(DesktopApp app, string newExe)
         {
             if (app == null || app.CustomExecutable == null)
-                throw new ArgumentException("Nur selbst hinzugefügte Apps können neu verknüpft werden.");
+                throw new ArgumentException("Only custom apps can be relinked.");
             return SaveCustom(app, newExe, app.Name);
         }
 
@@ -66,16 +68,16 @@ namespace DesktopProfiles
             string path = Path.GetFullPath(executablePath);
             name = (name ?? "").Trim();
             if (!ValidName(name))
-                throw new ArgumentException("Gib einen App-Namen mit 1 bis 60 sichtbaren Zeichen ein.");
+                throw new ArgumentException("Enter an app name with 1 to 60 visible characters.");
             if (!ValidExePath(path) || !File.Exists(path))
-                throw new ArgumentException("Wähle die vorhandene EXE-Datei der Desktop-App.");
+                throw new ArgumentException("Choose the installed desktop app executable (.exe).");
 
             using (var gate = new Mutex(false, @"Local\DesktopProfiles.AppCatalog"))
             {
                 try
                 {
                     if (!gate.WaitOne(TimeSpan.FromSeconds(5)))
-                        throw new IOException("Die App-Liste wird gerade bearbeitet. Versuche es erneut.");
+                        throw new IOException("The app list is busy. Please try again.");
                 }
                 catch (AbandonedMutexException) { }
                 try
@@ -85,16 +87,16 @@ namespace DesktopProfiles
                     if (owner != null)
                     {
                         if (previous == null || previous.Id == owner.Id) return owner;
-                        throw new ArgumentException("Diese EXE ist bereits mit einer anderen App verknüpft.");
+                        throw new ArgumentException("Another app already uses that executable.");
                     }
                     var current = previous == null ? null : apps.Find(a => a.Id == previous.Id && a.CustomExecutable != null);
                     if (previous != null && current == null)
-                        throw new InvalidOperationException("Die ursprüngliche App ist nicht mehr in der Liste enthalten.");
+                        throw new InvalidOperationException("This app is no longer in the list.");
                     if (current == null && apps.Exists(a => String.Equals(a.Name, name, StringComparison.CurrentCultureIgnoreCase)))
-                        throw new ArgumentException("Dieser App-Name ist bereits vergeben.");
+                        throw new ArgumentException("Another app already uses that name.");
                     if (!HasChromiumRuntime(path))
-                        throw new ArgumentException("Neben dieser EXE wurde keine Chromium- oder Electron-Laufzeit gefunden. " +
-                            "Wähle die Hauptanwendung aus ihrem Installationsordner.");
+                        throw new ArgumentException("No Chromium or Electron runtime was found beside this executable. " +
+                            "Choose the main application in its installation folder.");
                     string key = current == null ? Guid.NewGuid().ToString("N") : current.Id.Substring("custom-".Length);
                     if (current != null) name = current.Name;
                     Directory.CreateDirectory(AppDirectory);
@@ -151,7 +153,7 @@ namespace DesktopProfiles
                 case "chrome": filename = "chrome.exe"; relative = @"Google\Chrome\Application"; break;
                 case "edge": filename = "msedge.exe"; relative = @"Microsoft\Edge\Application"; break;
                 case "vscode": filename = "Code.exe"; relative = "Microsoft VS Code"; break;
-                default: throw new ArgumentException("Unbekannte Desktop-App.");
+                default: throw new ArgumentException("Unknown desktop app.");
             }
             foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
                 foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })

@@ -4,17 +4,19 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$names = @('DesktopProfiles.exe', 'Installieren.cmd', 'Installieren.ps1', 'README.md')
+$names = @('DesktopProfiles.exe', 'desktop-profiles.exe', 'DesktopProfiles-Setup.exe', 'README.md')
 if ([IO.File]::Exists((Join-Path $PSScriptRoot 'LICENSE'))) { $names += 'LICENSE' }
 $paths = foreach ($name in $names) {
     $path = Join-Path $PSScriptRoot $name
-    if (-not [IO.File]::Exists($path)) { throw "Paketdatei fehlt: $name. Bitte zuerst Build.ps1 ausführen." }
+    if (-not [IO.File]::Exists($path)) { throw "Missing package input: $name. Run Build.ps1 first." }
     $path
 }
 
 $dir = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 $zip = Join-Path $dir 'DesktopProfiles-Windows.zip'
 $staged = Join-Path $dir ('.package-' + [guid]::NewGuid().ToString('N') + '.zip')
+$setupName = 'DesktopProfiles-Setup.exe'
+$stagedSetup = Join-Path $dir ('.setup-' + [guid]::NewGuid().ToString('N') + '.tmp')
 try {
     $writer = [IO.Compression.ZipFile]::Open($staged, [IO.Compression.ZipArchiveMode]::Create)
     try {
@@ -25,16 +27,16 @@ try {
     } finally { $writer.Dispose() }
     $archive = [IO.Compression.ZipFile]::OpenRead($staged)
     try {
-        if ($archive.Entries.Count -ne $names.Count) { throw 'Das ZIP enthält eine unerwartete Anzahl von Dateien.' }
+        if ($archive.Entries.Count -ne $names.Count) { throw 'The ZIP contains an unexpected number of files.' }
         foreach ($path in $paths) {
             $name = [IO.Path]::GetFileName($path)
             $entry = $archive.GetEntry($name)
-            if ($null -eq $entry) { throw "Im ZIP fehlt $name." }
+            if ($null -eq $entry) { throw "Missing ZIP entry: $name." }
             $stream = $entry.Open()
             try { $storedHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
             finally { $stream.Dispose() }
             if ($storedHash -ne (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash) {
-                throw "Die Datei $name im ZIP stimmt nicht mit der Eingabedatei überein."
+                throw "ZIP content does not match the input file: $name."
             }
         }
     } finally { $archive.Dispose() }
@@ -44,7 +46,16 @@ try {
     } else {
         [IO.File]::Move($staged, $zip)
     }
-    Write-Host "Release-Paket: $zip"
+    $setup = Join-Path $dir $setupName
+    [IO.File]::Copy((Join-Path $PSScriptRoot $setupName), $stagedSetup)
+    if ([IO.File]::Exists($setup)) {
+        [IO.File]::Replace($stagedSetup, $setup, [System.Management.Automation.Language.NullString]::Value)
+    } else {
+        [IO.File]::Move($stagedSetup, $setup)
+    }
+    Write-Host "Portable ZIP: $zip"
+    Write-Host "Standalone installer: $setup"
 } finally {
     if ([IO.File]::Exists($staged)) { [IO.File]::Delete($staged) }
+    if ([IO.File]::Exists($stagedSetup)) { [IO.File]::Delete($stagedSetup) }
 }
