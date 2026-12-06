@@ -1,0 +1,27 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$project = Split-Path -Parent $PSScriptRoot
+$compiler = @(
+    (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe')
+    (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe')
+) | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+if (-not $compiler) { throw 'The Windows .NET Framework C# compiler was not found.' }
+
+$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$name = 'DesktopProfiles-tests-' + [Guid]::NewGuid().ToString('N')
+$scratch = [IO.Path]::GetFullPath((Join-Path $tempRoot $name))
+if ([IO.Path]::GetDirectoryName($scratch).TrimEnd('\') -ne $tempRoot.TrimEnd('\') -or
+    [IO.Path]::GetFileName($scratch) -ne $name -or [IO.Directory]::Exists($scratch)) {
+    throw 'Unable to allocate an isolated test directory.'
+}
+[void][IO.Directory]::CreateDirectory($scratch)
+try {
+    $exe = Join-Path $scratch 'StoreTests.exe'
+    & $compiler /nologo /target:exe /warnaserror+ /utf8output "/out:$exe" (Join-Path $project 'ProfileStore.cs') (Join-Path $PSScriptRoot 'StoreTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw "C# compilation failed ($LASTEXITCODE)." }
+    & $exe $scratch
+    if ($LASTEXITCODE -ne 0) { throw "Profile store tests failed ($LASTEXITCODE)." }
+} finally {
+    Remove-Item -LiteralPath $scratch -Recurse -Force
+}

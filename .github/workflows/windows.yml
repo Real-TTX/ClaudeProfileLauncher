@@ -1,0 +1,65 @@
+name: Windows-Build und Release
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Anwendung kompilieren
+        run: .\Build.ps1
+      - name: Tests ausführen
+        run: .\tests\Run.ps1
+      - name: Release-Paket erstellen und prüfen
+        run: .\Paketieren.ps1
+      - name: Geprüftes ZIP aufbewahren
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-paket
+          path: dist/DesktopProfiles-Windows.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-paket
+          path: dist
+      - name: ZIP am Versions-Tag veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          asset=DesktopProfiles-Windows.zip
+          if gh release view "$GITHUB_REF_NAME" --json assets,isDraft > release-assets.json 2>/dev/null; then
+            if ! jq -e --arg name "$asset" 'any(.assets[]; .name == $name)' release-assets.json > /dev/null; then
+              gh release upload "$GITHUB_REF_NAME" "dist/$asset"
+            fi
+            if jq -e '.isDraft' release-assets.json > /dev/null; then
+              gh release edit "$GITHUB_REF_NAME" --draft=false
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "dist/$asset" --verify-tag --generate-notes --title "Desktop Profiles $GITHUB_REF_NAME"
+          fi

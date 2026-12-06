@@ -1,0 +1,6 @@
+/DesktopProfiles.exe
+/.build-*
+/dist/
+/artifacts/
+*.zip
+*.pdb
