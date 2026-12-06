@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace DesktopProfiles
 {
@@ -87,13 +88,142 @@ namespace DesktopProfiles
             ExpectSingleNamed(ProfileStore.ForApp(local, "claude"), oldId, "Claude-Arbeit");
         }
 
+        private static string LegacyRoot(string local, string app)
+        {
+            return app == "claude" ? Path.Combine(local, "ClaudeKonten")
+                : Path.Combine(local, "DesktopProfiles", "Daten", "claude-code");
+        }
+
+        private static string SeedLegacy(string local, string app, string id, string name)
+        {
+            string root = LegacyRoot(local, app);
+            Directory.CreateDirectory(Path.Combine(root, "Konten"));
+            File.WriteAllText(Path.Combine(root, "Konten", id + ".txt"), name);
+            if (id == "standard") return null;
+            string data = Directory.CreateDirectory(Path.Combine(root, "Profile", id)).FullName;
+            File.WriteAllText(Path.Combine(data, "session-marker"), app + "/" + id);
+            return data;
+        }
+
+        private static AccountProfile ByName(ProfileStore store, string name)
+        {
+            return store.Load().Single(p => String.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static void CheckViews(string local)
+        {
+            var desktop = ProfileStore.ForApp(local, "claude").Load();
+            var cli = ProfileStore.ForApp(local, "claude-code").Load();
+            Check(desktop[0].IsDefault && cli[0].IsDefault && desktop.Count(p => p.IsDefault) == 1
+                && cli.Count(p => p.IsDefault) == 1, "Each view must start with its single default account.");
+            Check(desktop[0].Id == "standard" && cli[0].Id == "standard" && desktop[0].CliDataDirectory == null,
+                "The default account must preserve its ID and use the native CLI configuration.");
+            Check(desktop.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == desktop.Count,
+                "Two logical Claude accounts have the same visible name.");
+            Check(desktop.Count == cli.Count, "The Claude desktop and CLI lists have different row counts.");
+            foreach (var row in desktop)
+            {
+                var terminal = cli.Single(p => p.Name == row.Name);
+                Check(row.CliDataDirectory == terminal.DataDirectory, "The GUI terminal action would open the wrong account.");
+                if (!row.IsDefault)
+                {
+                    Check(row.DataDirectory.StartsWith(LegacyRoot(local, "claude") + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase), "The desktop account moved outside its profile root.");
+                    Check(terminal.DataDirectory.StartsWith(LegacyRoot(local, "claude-code") + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase), "The CLI account moved outside its profile root.");
+                }
+            }
+        }
+
+        private static void TestFreshClaudeAccounts(string local)
+        {
+            var desktop = ProfileStore.ForApp(local, "claude");
+            var cli = ProfileStore.ForApp(local, "claude-code");
+            string fromDesktop = desktop.SaveName(null, "Personal");
+            string fromCli = cli.SaveName(null, "Work");
+            Check(ByName(desktop, "Personal").Id == fromDesktop && ByName(cli, "Work").Id == fromCli,
+                "Add returned an ID that does not select the account in its originating view.");
+            RejectName(cli, "personal");
+            RejectName(desktop, "WORK");
+            var selected = ByName(cli, "Personal");
+            string oldPath = selected.DataDirectory;
+            cli.SaveName(selected, "Home");
+            Check(ByName(desktop, "Home").Id == fromDesktop && ByName(cli, "Home").DataDirectory == oldPath,
+                "Renaming a desktop-created account from the CLI changed its identity.");
+            var fromOtherView = ByName(desktop, "Work");
+            desktop.SaveName(fromOtherView, "Company");
+            Check(ByName(cli, "Company").Id == fromCli, "The desktop rename lost the CLI-created ID.");
+            desktop.SaveName(desktop.Load()[0], "Main");
+            Check(cli.Load()[0].Name == "Main", "Renaming the desktop default did not update the CLI view.");
+            cli.SaveName(cli.Load()[0], "System account");
+            Check(desktop.Load()[0].Name == "System account", "Renaming the CLI default did not update the desktop view.");
+            RejectName(cli, "System account");
+            Check(desktop.Load().Count == 3, "Expected one default and two named accounts.");
+            CheckViews(local);
+        }
+
+        private static void TestLegacyClaudeAccounts(string local)
+        {
+            const string desktopOnly = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            const string cliOnly = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+            const string sharedDesktop = "cccccccccccccccccccccccccccccccc";
+            const string sharedCli = "dddddddddddddddddddddddddddddddd";
+            var desktopPath = SeedLegacy(local, "claude", desktopOnly, "Personal");
+            var cliPath = SeedLegacy(local, "claude-code", cliOnly, "Consulting");
+            var sharedDesktopPath = SeedLegacy(local, "claude", sharedDesktop, "Company");
+            var sharedCliPath = SeedLegacy(local, "claude-code", sharedCli, "COMPANY");
+            var desktop = ProfileStore.ForApp(local, "claude");
+            var cli = ProfileStore.ForApp(local, "claude-code");
+            CheckViews(local);
+            Check(desktop.Load().Count == 4, "Expected the two same-name legacy accounts to become one logical row.");
+            Check(ByName(desktop, "Personal").Id == desktopOnly && ByName(desktop, "Personal").DataDirectory == desktopPath,
+                "The desktop-only legacy account lost its ID or directory.");
+            Check(ByName(cli, "Consulting").Id == cliOnly && ByName(cli, "Consulting").DataDirectory == cliPath,
+                "The CLI-only legacy account lost its ID or directory.");
+            Check(ByName(desktop, "Company").Id == sharedDesktop && ByName(cli, "Company").Id == sharedCli,
+                "Same-name legacy accounts must keep their original, different target IDs.");
+            RejectName(desktop, "consulting");
+            RejectName(cli, "personal");
+            desktop.SaveName(ByName(desktop, "Company"), "Team");
+            cli.SaveName(ByName(cli, "Team"), "Team renamed");
+            CheckViews(local);
+            var postDesktop = ByName(ProfileStore.ForApp(local, "claude"), "Team renamed");
+            var postCli = ByName(ProfileStore.ForApp(local, "claude-code"), "Team renamed");
+            Check(postDesktop.Id == sharedDesktop && postDesktop.DataDirectory == sharedDesktopPath &&
+                postCli.Id == sharedCli && postCli.DataDirectory == sharedCliPath, "A paired rename moved an existing account.");
+            Check(File.ReadAllText(Path.Combine(sharedDesktopPath, "session-marker")) == "claude/" + sharedDesktop &&
+                File.ReadAllText(Path.Combine(sharedCliPath, "session-marker")) == "claude-code/" + sharedCli,
+                "An existing session was replaced while pairing accounts.");
+            Check(File.ReadAllText(Path.Combine(LegacyRoot(local, "claude"), "Konten", sharedDesktop + ".txt")) == "Team renamed",
+                "The original desktop label was not updated for legacy Claude-Konten readers.");
+            desktop.SaveName(null, "Company");
+            Check(ByName(cli, "Company").DataDirectory != sharedCliPath && ByName(cli, "Team renamed").Id == sharedCli,
+                "Reusing the old label attached a new account to the previous CLI session.");
+        }
+
+        private static void TestDefaultNameCollision(string local)
+        {
+            const string namedId = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+            SeedLegacy(local, "claude", "standard", "Work");
+            string path = SeedLegacy(local, "claude-code", namedId, "Work");
+            CheckViews(local);
+            var terminal = ProfileStore.ForApp(local, "claude-code").Load();
+            Check(terminal.Count == 2 && terminal[1].Id == namedId && terminal[1].DataDirectory == path,
+                "A colliding default label hid the named CLI account or changed its path.");
+            Check(File.ReadAllText(Path.Combine(path, "session-marker")) == "claude-code/" + namedId,
+                "Resolving a default label collision changed a named session.");
+        }
+
         private static int Main(string[] args)
         {
             try
             {
                 TestSeparateStores(Path.Combine(args[0], "Stores"));
                 TestAppMapping(Path.Combine(args[0], "Local App Data"));
-                Console.WriteLine("Passed: independent profiles, persistence, duplicate and empty names, legacy Claude path, app mapping.");
+                TestFreshClaudeAccounts(Path.Combine(args[0], "Fresh Claude"));
+                TestLegacyClaudeAccounts(Path.Combine(args[0], "Legacy Claude"));
+                TestDefaultNameCollision(Path.Combine(args[0], "Default collision"));
+                Console.WriteLine("Passed: independent apps, shared Claude accounts, legacy identifiers and directories, renames, defaults and duplicate labels.");
                 return 0;
             }
             catch (Exception ex)

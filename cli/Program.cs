@@ -18,6 +18,7 @@ namespace DesktopProfiles
   desktop-profiles --version
 
 APP is an ID from 'apps'. Quote names or paths that contain spaces.
+Use claude for Claude Desktop or claude-code for Claude Code. Both share account names.
 Omit --profile and --id to open the app's default account.
 For terminal tools, --cwd selects the starting folder (default: current folder).";
 

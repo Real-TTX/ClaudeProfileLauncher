@@ -18,7 +18,8 @@ if ([IO.Path]::GetDirectoryName($scratch).TrimEnd('\') -ne $tempRoot.TrimEnd('\'
 [void][IO.Directory]::CreateDirectory($scratch)
 try {
     $exe = Join-Path $scratch 'StoreTests.exe'
-    & $compiler /nologo /target:exe /warnaserror+ /utf8output "/out:$exe" (Join-Path $project 'ProfileStore.cs') (Join-Path $PSScriptRoot 'StoreTests.cs')
+    $storeSources = @((Join-Path $project 'ProfileStore.cs'), (Join-Path $project 'ClaudePairStore.cs'))
+    & $compiler /nologo /target:exe /warnaserror+ /utf8output "/out:$exe" @storeSources (Join-Path $PSScriptRoot 'StoreTests.cs')
     if ($LASTEXITCODE -ne 0) { throw "C# compilation failed ($LASTEXITCODE)." }
     & $exe $scratch
     if ($LASTEXITCODE -ne 0) { throw "Profile store tests failed ($LASTEXITCODE)." }
@@ -43,6 +44,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Updater test compilation failed.' }
     & $updateTests $scratch
     if ($LASTEXITCODE -ne 0) { throw "Updater tests failed ($LASTEXITCODE)." }
+
+    $guiTests = Join-Path $scratch 'GuiTests.exe'
+    $guiSources = @('Program.cs', 'AppCatalog.cs', 'Installer.cs', 'UpdateInstaller.cs') |
+        ForEach-Object { Join-Path $project $_ }
+    & $compiler /nologo /codepage:65001 /target:exe /main:DesktopProfiles.GuiTests "/out:$guiTests" /r:System.Windows.Forms.dll /r:System.Drawing.dll @guiSources @storeSources (Join-Path $PSScriptRoot 'GuiTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'GUI smoke test compilation failed.' }
+    # App discovery reads the Windows user's catalog. Exercise the visible picker on a clean runner.
+    if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+        & $guiTests $scratch
+        if ($LASTEXITCODE -ne 0) { throw "GUI smoke tests failed ($LASTEXITCODE)." }
+    }
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force
 }

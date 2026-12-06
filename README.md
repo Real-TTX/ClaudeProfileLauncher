@@ -12,20 +12,19 @@ For portable use, extract **DesktopProfiles-Windows.zip** and run **DesktopProfi
 
 Starting with version 1.2, the picker checks this repository’s latest stable GitHub release when it opens. Select **Updates** to check manually. When a newer version is available, choose **Install update**. The launcher downloads the Windows installer, verifies its size and SHA-256 digest, closes the picker and reopens the installed version after setup. Account names and profile folders carry over. From a portable copy, this action installs the update for your Windows user; to keep using portable mode, extract the latest ZIP yourself. Each target app has its own update channel.
 
-## Open Claude Desktop
+## Open Claude Desktop or Claude Code
 
-Select **Claude Desktop** in the **App** dropdown, choose the account, then click **Launch desktop app**. You can also run `desktop-profiles open claude` from a terminal for the default desktop account. The separate **Claude Code** entry opens an interactive terminal.
+Select **Claude** and choose your account once. **Open desktop app** launches Claude Desktop. **Open CLI** starts Claude Code in the selected working folder. Both buttons stay available for the selected row. Double-clicking an account opens the desktop app.
 
-![Claude Desktop selected with the Launch desktop app button](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/desktop.png)
+Use **Add account…** to create a named account for both buttons. On first use, sign in to each tool with the intended Claude account. Each tool remembers its own session. When upgrading, existing desktop and CLI profiles with matching names are paired, ignoring case. Profiles that existed on just one side also appear in the list and keep their original data.
 
-## Open a terminal with an account
+![One Claude account selected with Open desktop app and Open CLI available](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/desktop.png)
 
-1. Install the CLI you want to use, then choose **Claude Code** or **Codex CLI** from the app list.
-2. Select **Add account…** and name the profile, for example **Work**. The default account uses the CLI’s existing configuration.
-3. Choose a **Working folder** and select **Open terminal**. A new interactive terminal opens in that folder under the selected profile.
-4. Sign in through the tool on first use. Later launches reuse that profile’s configuration. Claude Desktop and Claude Code have separate account lists and sign-ins.
+## Open Codex CLI
 
-![Claude Code selected with the working folder and Open terminal button](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/launcher.png)
+Choose **Codex CLI**, select or add an account, choose the working folder and click **Open terminal**. The default account uses the tool’s existing configuration.
+
+![Codex CLI with the working folder and Open terminal button](https://raw.githubusercontent.com/Real-TTX/DesktopProfiles/main/docs/launcher.png)
 
 Named Claude Code profiles get a dedicated `CLAUDE_CONFIG_DIR`; named Codex profiles get a dedicated `CODEX_HOME`. Apps still run as your Windows user and can use shared resources such as project files and system services. Organization policies and the tool’s own authentication settings also apply. [Claude Code configuration](https://code.claude.com/docs/en/settings) · [Codex authentication](https://developers.openai.com/codex/auth/)
 
@@ -33,16 +32,17 @@ Named Claude Code profiles get a dedicated `CLAUDE_CONFIG_DIR`; named Codex prof
 
 ```powershell
 desktop-profiles apps
-desktop-profiles add claude-code "Work"
+desktop-profiles add claude "Work"
 desktop-profiles profiles claude-code
+desktop-profiles open claude --profile "Work"
 desktop-profiles open claude-code --profile "Work" --cwd .
 ```
 
-The same commands work with `codex` and desktop app IDs such as `edge`. Omit `--profile` to open the default account. Use `--id ID` from the account list for scripts that should continue to work after an account is renamed. Terminal launches use the shell’s current directory unless you supply `--cwd`. Run `desktop-profiles --help` for the command reference.
+The `claude` and `claude-code` commands use the same account names. For scripts using `--id`, get the ID from the target’s own `profiles` command; paired profiles from earlier versions can have different desktop and CLI IDs. Other app IDs such as `codex` and `edge` have their own account lists. Omit `--profile` to open the default account. Terminal launches use the shell’s current directory unless you supply `--cwd`. Run `desktop-profiles --help` for the command reference.
 
 ## Desktop apps
 
-Select the app and account, then **Launch desktop app**, or double-click the account. The default account opens the app’s usual profile. For a new named account, wait for the launcher to confirm the profile before signing in.
+For Edge, Chrome, Visual Studio Code and custom apps, select the app and account, then **Launch desktop app**. You can also double-click the account. The default account opens the app’s usual profile. For a new named account, wait for the launcher to confirm the profile before signing in.
 
 | App | Profile behavior |
 | --- | --- |

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace DesktopProfiles
@@ -60,6 +61,31 @@ namespace DesktopProfiles
                 "The terminal must receive the selected profile, working directory, console and authentication environment.");
         }
 
+        private static void VerifyLegacyClaudeId(string local, string work)
+        {
+            const string desktopId = "0123456789abcdef0123456789abcdef";
+            const string cliId = "fedcba9876543210fedcba9876543210";
+            string desktopRoot = Path.Combine(local, "ClaudeKonten");
+            string cliRoot = Path.Combine(local, "DesktopProfiles", "Daten", "claude-code");
+            Directory.CreateDirectory(Path.Combine(desktopRoot, "Konten"));
+            Directory.CreateDirectory(Path.Combine(cliRoot, "Konten"));
+            File.WriteAllText(Path.Combine(desktopRoot, "Konten", desktopId + ".txt"), "Company");
+            File.WriteAllText(Path.Combine(cliRoot, "Konten", cliId + ".txt"), "Company");
+            Check(Run(local, 0, "profiles", "claude").Contains(desktopId + "\tCompany"), "Lost a legacy desktop ID.");
+            Check(Run(local, 0, "profiles", "claude-code").Contains(cliId + "\tCompany"), "Lost a legacy terminal ID.");
+            var desktop = ProfileStore.ForApp(local, "claude");
+            desktop.SaveName(desktop.Load().Single(p => p.Id == desktopId), "Renamed");
+            Run(local, 2, "add", "claude-code", "Renamed");
+            string created = Run(local, 0, "add", "claude-code", "From terminal").Trim();
+            Check(created.Length > 0 && Run(local, 0, "profiles", "claude").Contains("\tFrom terminal"),
+                "A CLI-created account is missing from the desktop account list.");
+            string marker = Path.Combine(work, "legacy-claude-code-id");
+            Environment.SetEnvironmentVariable("DESKTOP_PROFILES_TEST_KEY", "CLAUDE_CONFIG_DIR");
+            Environment.SetEnvironmentVariable("DESKTOP_PROFILES_TEST_MARKER", marker);
+            Run(local, 0, "open", "claude-code", "--id", cliId, "--cwd", work);
+            VerifyProbe(marker, Path.Combine(cliRoot, "Profile", cliId), work, false);
+        }
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -79,7 +105,8 @@ namespace DesktopProfiles
                 Run(root, 2, "open", "claude-code", "--profile");
                 VerifyTerminal(root, "claude-code", "CLAUDE_CONFIG_DIR", work);
                 VerifyTerminal(root, "codex", "CODEX_HOME", work);
-                Console.WriteLine("Passed: CLI selection, named account storage and interactive terminal launch for both tools.");
+                VerifyLegacyClaudeId(Path.Combine(root, "Legacy CLI scripts"), work);
+                Console.WriteLine("Passed: terminal launch, shared Claude account commands and existing CLI profile IDs.");
                 return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

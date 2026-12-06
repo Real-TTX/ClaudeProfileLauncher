@@ -10,8 +10,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Desktop Profiles")]
 [assembly: AssemblyProduct("Desktop Profiles")]
 [assembly: AssemblyDescription("Windows launcher for desktop apps and command-line tools with multiple accounts")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace DesktopProfiles
 {
@@ -55,6 +55,7 @@ namespace DesktopProfiles
         private ProfileStore store;
         private readonly string localAppData;
         private List<DesktopApp> catalog;
+        private DesktopApp claudeCode;
         private readonly ComboBox apps;
         private readonly Button addApp;
         private readonly ListView accounts;
@@ -63,6 +64,7 @@ namespace DesktopProfiles
         private readonly Button add;
         private readonly Button rename;
         private readonly Button open;
+        private readonly Button openCli;
         private readonly Label hint;
         private readonly LinkLabel updates;
         private readonly CancellationTokenSource updateLifetime = new CancellationTokenSource();
@@ -79,8 +81,8 @@ namespace DesktopProfiles
             BackColor = Color.FromArgb(249, 248, 245);
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96, 96);
-            ClientSize = new Size(640, 465);
-            MinimumSize = new Size(580, 450);
+            ClientSize = new Size(680, 490);
+            MinimumSize = new Size(630, 460);
             StartPosition = FormStartPosition.CenterScreen;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
@@ -156,11 +158,11 @@ namespace DesktopProfiles
             workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             workspace.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             workspace.Controls.Add(new Label {
-                Text = "Working folder", AutoSize = true, Anchor = AnchorStyles.Left,
+                Text = "CLI working folder", AutoSize = true, Anchor = AnchorStyles.Left,
                 Margin = new Padding(0, 0, 10, 0)
             }, 0, 0);
             workingFolder = new TextBox {
-                ReadOnly = true, AccessibleName = "Working folder",
+                ReadOnly = true, AccessibleName = "CLI working folder",
                 Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 0, 8, 0)
             };
@@ -185,20 +187,25 @@ namespace DesktopProfiles
             layout.Controls.Add(hint, 0, 4);
 
             var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true,
-                ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
+                ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             add = ActionButton("Add a&ccount…", false);
             rename = ActionButton("&Rename…", false);
             open = ActionButton("&Launch desktop app", true);
+            openCli = ActionButton("Open CLI", true);
+            openCli.Margin = new Padding(8, 0, 0, 0);
             add.Click += delegate { EditName(true); };
             rename.Click += delegate { EditName(false); };
             open.Click += async delegate { await OpenSelected(); };
+            openCli.Click += async delegate { await OpenSelected(true); };
             actions.Controls.Add(add, 0, 0);
             actions.Controls.Add(rename, 1, 0);
             actions.Controls.Add(open, 3, 0);
+            actions.Controls.Add(openCli, 4, 0);
             layout.Controls.Add(actions, 0, 5);
             Shown += async delegate {
                 LoadApps(null);
@@ -235,8 +242,14 @@ namespace DesktopProfiles
             {
                 var available = AppCatalog.List();
                 apps.Items.Clear();
-                catalog = available;
-                foreach (var app in catalog) apps.Items.Add(app.Name);
+                claudeCode = available.Find(app => app.Id == "claude-code");
+                catalog = available.FindAll(app => app.Id != "claude-code");
+                foreach (var app in catalog)
+                {
+                    string label = app.Id == "claude" ? "Claude" : app.Name;
+                    if (app.CustomExecutable != null) label += " (custom app)";
+                    apps.Items.Add(label);
+                }
                 if (catalog.Count > 0) apps.SelectedIndex = Math.Max(0, catalog.FindIndex(app => app.Id == selectedId));
             }
             catch (Exception ex) { ShowError(ex); }
@@ -248,7 +261,10 @@ namespace DesktopProfiles
             accounts.Items.Clear();
             store = null;
             if (SelectedApp != null)
-                store = ProfileStore.ForApp(localAppData, SelectedApp.Id);
+            {
+                try { store = ProfileStore.ForApp(localAppData, SelectedApp.Id); }
+                catch (Exception ex) { ShowError(ex); }
+            }
             if (store != null) Reload(null);
             else SetState();
         }
@@ -297,10 +313,13 @@ namespace DesktopProfiles
             if (open == null) return;
             var app = SelectedApp;
             bool terminal = app != null && app.IsTerminal;
-            workspace.Visible = terminal;
+            bool claude = app != null && app.Id == "claude";
+            workspace.Visible = terminal || claude;
             workspace.Enabled = !opening;
-            open.Text = terminal ? "Open &terminal" : "&Launch desktop app";
+            open.Text = claude ? "Open desktop app" : terminal ? "Open &terminal" : "&Launch desktop app";
             open.Enabled = !opening && profile != null;
+            openCli.Visible = claude;
+            openCli.Enabled = open.Enabled && claudeCode != null;
             rename.Enabled = open.Enabled;
             add.Enabled = !opening && store != null;
             accounts.Enabled = !opening;
@@ -308,6 +327,7 @@ namespace DesktopProfiles
             updates.Enabled = !opening;
             if (opening) return;
             if (profile == null || app == null) hint.Text = "Select an account.";
+            else if (claude) hint.Text = "Open CLI starts Claude Code in the folder above. Sign in separately in Claude Desktop and Claude Code on first use.";
             else if (terminal && profile.IsDefault) hint.Text = "Opens " + app.Name + " with your usual CLI settings and sign-in.";
             else if (terminal) hint.Text = "Opens " + app.Name + " in a terminal with separate settings for “" +
                 profile.Name + "”. Sign in from the terminal.";
@@ -353,7 +373,8 @@ namespace DesktopProfiles
         {
             var profile = create ? null : Selected;
             if (opening || (!create && profile == null)) return;
-            string help = SelectedApp.IsTerminal ? "Sign in from this account’s terminal on first launch."
+            string help = SelectedApp.Id == "claude" ? "Use this account in Claude Desktop and Claude Code. Sign in separately the first time you open each."
+                : SelectedApp.IsTerminal ? "Sign in from this account’s terminal on first launch."
                 : "Sign in from this account’s app window on first launch.";
             using (var dialog = new NameWindow(create ? "Add account" : "Rename account", "&Account name",
                 create ? "" : profile.Name, create ? help : null, create ? "Create account" : "Save"))
@@ -370,11 +391,12 @@ namespace DesktopProfiles
             }
         }
 
-        private async Task OpenSelected()
+        private async Task OpenSelected(bool useClaudeCode = false)
         {
             var profile = Selected;
-            var app = SelectedApp;
+            var app = useClaudeCode ? claudeCode : SelectedApp;
             if (opening || profile == null || app == null) return;
+            if (useClaudeCode && (SelectedApp == null || SelectedApp.Id != "claude")) return;
             if (app.CustomExecutable != null && !File.Exists(app.CustomExecutable))
             {
                 using (var file = new OpenFileDialog {
@@ -393,13 +415,14 @@ namespace DesktopProfiles
             opening = true;
             SetState();
             string directory = app.IsTerminal ? workingFolder.Text : null;
+            string dataDirectory = useClaudeCode ? profile.CliDataDirectory : profile.DataDirectory;
             if (app.IsTerminal) hint.Text = "Opening " + app.Name + " in a terminal…";
             else if (profile.IsDefault) hint.Text = "Opening " + app.Name + "…";
             else hint.Text = "Checking the profile for “" + profile.Name + "”. Wait for confirmation before signing in.";
             bool opened = false;
             try
             {
-                await Task.Run(delegate { AppLauncher.Open(app, profile.DataDirectory, directory); });
+                await Task.Run(delegate { AppLauncher.Open(app, dataDirectory, directory); });
                 opened = true;
             }
             catch (Exception ex) { if (!IsDisposed) ShowError(ex); }
