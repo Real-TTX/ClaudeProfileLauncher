@@ -1,7 +1,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Desktop Profiles" Manufacturer="Real-TTX" Version="$(var.Version)"
+  <Package Name="Claude Profile Launcher" Manufacturer="Real-TTX" Version="$(var.Version)"
            UpgradeCode="8AB6405E-0A89-4EBE-94F3-34EA6F2262EC" Scope="perUser" InstallerVersion="500">
-    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Desktop Profiles is already installed." />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Claude Profile Launcher is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
     <Icon Id="ProductIcon" SourceFile="..\DesktopProfiles.ico" />
@@ -12,8 +12,9 @@
         <Directory Id="INSTALLFOLDER" Name="DesktopProfiles">
           <Component Id="Launcher" Guid="6032FEB3-C13F-4388-BEEF-3DEE4AA77DD0">
             <File Id="GuiExe" Source="DesktopProfiles.exe" />
-            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Desktop Profiles"
+            <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Claude Profile Launcher"
                       Target="[#GuiExe]" WorkingDirectory="INSTALLFOLDER" Description="Launch apps with separate profiles" />
+            <RemoveFile Id="RemoveOldStartMenu" Directory="ProgramMenuFolder" Name="Desktop Profiles.lnk" On="install" />
             <RegistryValue Root="HKCU" Key="Software\DesktopProfiles\Installer" Name="GUI" Type="integer" Value="1" KeyPath="yes" />
             <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
           </Component>
@@ -22,12 +23,17 @@
             <Environment Id="UserPath" Name="Path" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no" />
             <RegistryValue Root="HKCU" Key="Software\DesktopProfiles\Installer" Name="CLI" Type="integer" Value="1" KeyPath="yes" />
           </Component>
+          <Component Id="BrandedCommand" Guid="6FB5B108-150D-45E6-A0BE-A66F4C41D973">
+            <File Id="BrandedCliExe" Source="claude-profile-launcher.exe" />
+            <RegistryValue Root="HKCU" Key="Software\DesktopProfiles\Installer" Name="BrandedCLI" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
         </Directory>
       </Directory>
     </StandardDirectory>
-    <Feature Id="Application" Title="Desktop Profiles">
+    <Feature Id="Application" Title="Claude Profile Launcher">
       <ComponentRef Id="Launcher" />
       <ComponentRef Id="CommandLine" />
+      <ComponentRef Id="BrandedCommand" />
     </Feature>
   </Package>
 </Wix>

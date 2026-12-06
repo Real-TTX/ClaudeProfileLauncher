@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$names = @('DesktopProfiles.exe', 'desktop-profiles.exe', 'DesktopProfiles-Setup.exe', 'README.md')
+$names = @('ClaudeProfileLauncher.exe', 'claude-profile-launcher.exe', 'desktop-profiles.exe', 'ClaudeProfileLauncher-Setup.exe', 'README.md')
 if ([IO.File]::Exists((Join-Path $PSScriptRoot 'LICENSE'))) { $names += 'LICENSE' }
 $paths = foreach ($name in $names) {
     $path = Join-Path $PSScriptRoot $name
@@ -13,9 +13,9 @@ $paths = foreach ($name in $names) {
 }
 
 $dir = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
-$zip = Join-Path $dir 'DesktopProfiles-Windows.zip'
+$zip = Join-Path $dir 'ClaudeProfileLauncher-Windows.zip'
 $staged = Join-Path $dir ('.package-' + [guid]::NewGuid().ToString('N') + '.zip')
-$setupName = 'DesktopProfiles-Setup.exe'
+$setupName = 'ClaudeProfileLauncher-Setup.exe'
 $stagedSetup = Join-Path $dir ('.setup-' + [guid]::NewGuid().ToString('N') + '.tmp')
 try {
     $writer = [IO.Compression.ZipFile]::Open($staged, [IO.Compression.ZipArchiveMode]::Create)

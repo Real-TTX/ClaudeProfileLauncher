@@ -6,7 +6,8 @@ if (-not [IO.File]::Exists($compiler)) { throw 'The .NET Framework 4.x C# compil
 $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Sort-Object Name |
     ForEach-Object { $_.FullName })
 $stage = Join-Path $PSScriptRoot ('.build-' + [guid]::NewGuid().ToString('N'))
-$names = @('DesktopProfiles.exe', 'desktop-profiles.exe', 'DesktopProfiles-Setup.exe')
+$names = @('DesktopProfiles.exe', 'desktop-profiles.exe', 'ClaudeProfileLauncher.exe',
+    'claude-profile-launcher.exe', 'ClaudeProfileLauncher-Setup.exe')
 $icon = Join-Path $PSScriptRoot 'DesktopProfiles.ico'
 $options = @(
     '/nologo', '/platform:anycpu', '/langversion:5', '/codepage:65001', '/utf8output', '/optimize+',
@@ -20,6 +21,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "GUI compilation failed ($LASTEXITCODE)." }
     & $compiler @options /target:exe /main:DesktopProfiles.CliProgram "/out:$(Join-Path $stage $names[1])" @sources (Join-Path $PSScriptRoot 'cli\Program.cs')
     if ($LASTEXITCODE -ne 0) { throw "CLI compilation failed ($LASTEXITCODE)." }
+    # Keep the existing executable targets for installed shortcuts, scripts and update handoffs.
+    [IO.File]::Copy((Join-Path $stage 'DesktopProfiles.exe'), (Join-Path $stage 'ClaudeProfileLauncher.exe'))
+    [IO.File]::Copy((Join-Path $stage 'desktop-profiles.exe'), (Join-Path $stage 'claude-profile-launcher.exe'))
     & (Join-Path $PSScriptRoot 'installer\Build-Setup.ps1') -OutputDirectory $stage
 
     foreach ($name in $names) {

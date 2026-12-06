@@ -8,19 +8,20 @@ namespace DesktopProfiles
 {
     internal static class CliProgram
     {
-        private const string Help = @"Desktop Profiles
+        private const string Help = @"Claude Profile Launcher
 
-  desktop-profiles gui
-  desktop-profiles apps
-  desktop-profiles profiles APP
-  desktop-profiles add APP NAME
-  desktop-profiles open APP [--profile NAME | --id ID] [--cwd DIRECTORY]
-  desktop-profiles --version
+  claude-profile-launcher gui
+  claude-profile-launcher apps
+  claude-profile-launcher profiles APP
+  claude-profile-launcher add APP NAME
+  claude-profile-launcher open APP [--profile NAME | --id ID] [--cwd DIRECTORY]
+  claude-profile-launcher --version
 
 APP is an ID from 'apps'. Quote names or paths that contain spaces.
 Use claude for Claude Desktop or claude-code for Claude Code. Both share account names.
 Omit --profile and --id to open the app's default account.
-For terminal tools, --cwd selects the starting folder (default: current folder).";
+For terminal tools, --cwd selects the starting folder (default: current folder).
+Existing scripts can also use the desktop-profiles command.";
 
         [STAThread]
         private static int Main(string[] args)
@@ -45,8 +46,9 @@ For terminal tools, --cwd selects the starting folder (default: current folder).
                 }
                 if (args.Length == 1 && args[0] == "gui")
                 {
-                    string picker = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DesktopProfiles.exe");
-                    if (!File.Exists(picker)) throw new FileNotFoundException("DesktopProfiles.exe must be next to the command-line launcher.");
+                    string picker = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ClaudeProfileLauncher.exe");
+                    if (!File.Exists(picker)) picker = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DesktopProfiles.exe");
+                    if (!File.Exists(picker)) throw new FileNotFoundException("The Claude Profile Launcher app must be in the same folder as the command-line launcher.");
                     using (Process.Start(new ProcessStartInfo(picker) { UseShellExecute = false })) { }
                     return 0;
                 }
@@ -58,19 +60,19 @@ For terminal tools, --cwd selects the starting folder (default: current folder).
                     return 0;
                 }
                 if (args.Length < 2 || !(args[0] == "profiles" || args[0] == "add" || args[0] == "open"))
-                    throw new ArgumentException("Expected gui, apps, profiles, add, or open. Run desktop-profiles --help for usage.");
+                    throw new ArgumentException("Expected gui, apps, profiles, add, or open. Run claude-profile-launcher --help for usage.");
                 var app = apps.FirstOrDefault(item => String.Equals(item.Id, args[1], StringComparison.OrdinalIgnoreCase));
-                if (app == null) throw new ArgumentException("Unknown app. Run desktop-profiles apps to list app IDs.");
+                if (app == null) throw new ArgumentException("Unknown app. Run claude-profile-launcher apps to list app IDs.");
                 var store = ProfileStore.ForApp(localAppData, app.Id);
                 switch (args[0])
                 {
                     case "profiles":
-                        if (args.Length != 2) throw new ArgumentException("Usage: desktop-profiles profiles APP");
+                        if (args.Length != 2) throw new ArgumentException("Usage: claude-profile-launcher profiles APP");
                         output.WriteLine("ID\tACCOUNT");
                         foreach (var profile in store.Load()) output.WriteLine(profile.Id + "\t" + profile.Name);
                         return 0;
                     case "add":
-                        if (args.Length != 3) throw new ArgumentException("Usage: desktop-profiles add APP \"Account name\"");
+                        if (args.Length != 3) throw new ArgumentException("Usage: claude-profile-launcher add APP \"Account name\"");
                         output.WriteLine(store.SaveName(null, args[2]));
                         return 0;
                     default:
@@ -113,7 +115,7 @@ For terminal tools, --cwd selects the starting folder (default: current folder).
             else if (name != null)
                 selected = profiles.Find(p => String.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase));
             else selected = profiles.Find(p => p.IsDefault);
-            if (selected == null) throw new ArgumentException("Unknown account. Run desktop-profiles profiles " + app.Id + ".");
+            if (selected == null) throw new ArgumentException("Unknown account. Run claude-profile-launcher profiles " + app.Id + ".");
             AppLauncher.Open(app, selected.DataDirectory, directory ?? Environment.CurrentDirectory);
             output.WriteLine("Opened " + app.Name + " with account \"" + selected.Name + "\".");
         }

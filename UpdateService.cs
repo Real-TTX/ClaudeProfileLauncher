@@ -30,9 +30,9 @@ namespace DesktopProfiles
 
     internal static class UpdateService
     {
-        private const string LatestApi = "https://api.github.com/repos/Real-TTX/DesktopProfiles/releases/latest";
-        private const string DownloadBase = "https://github.com/Real-TTX/DesktopProfiles/releases/download/";
-        private const string SetupName = "DesktopProfiles-Setup.exe";
+        private const string LatestApi = "https://api.github.com/repos/Real-TTX/ClaudeProfileLauncher/releases/latest";
+        private const string DownloadBase = "https://github.com/Real-TTX/ClaudeProfileLauncher/releases/download/";
+        internal const string SetupName = "ClaudeProfileLauncher-Setup.exe";
         private const long MaxSetupBytes = 128L * 1024 * 1024;
         private const int MaxMetadataBytes = 1024 * 1024;
         private static readonly HttpClient Client = new HttpClient(new HttpClientHandler
@@ -203,7 +203,7 @@ namespace DesktopProfiles
             {
                 using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
                 {
-                    request.Headers.UserAgent.ParseAdd("DesktopProfiles-Updater/1.0");
+                    request.Headers.UserAgent.ParseAdd("ClaudeProfileLauncher-Updater/1.0");
                     if (metadata) request.Headers.Accept.ParseAdd("application/vnd.github+json");
                     var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                     int code = (int)response.StatusCode;

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity name="DesktopProfiles" version="1.1.0.0" type="win32" processorArchitecture="*" />
-  <description>Desktop Profiles</description>
+  <assemblyIdentity name="DesktopProfiles" version="1.4.0.0" type="win32" processorArchitecture="*" />
+  <description>Claude Profile Launcher</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

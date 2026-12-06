@@ -10,24 +10,33 @@ namespace DesktopProfiles
 {
     internal static class UpdateTests
     {
-        private static readonly byte[] Payload = Encoding.UTF8.GetBytes("Desktop Profiles update fixture");
-        private static readonly Version Installed = new Version(1, 2, 0, 0);
+        private static readonly byte[] Payload = Encoding.UTF8.GetBytes("Claude Profile Launcher update fixture");
+        private static readonly Version Installed = new Version(1, 4, 0, 0);
 
         private static void Check(bool success, string message)
         {
             if (!success) throw new InvalidOperationException(message);
         }
 
-        private static UpdateRelease Release(string tag, bool draft, bool prerelease, long size, string digest)
+        private static UpdateRelease Release(string tag, bool draft, bool prerelease, long size, string digest,
+            string repository = "Real-TTX/ClaudeProfileLauncher", string asset = "ClaudeProfileLauncher-Setup.exe",
+            bool includeLegacyAlias = false)
         {
-            const string asset = "DesktopProfiles-Setup.exe";
             string json = "{\"tag_name\":\"" + tag + "\",\"draft\":" + (draft ? "true" : "false")
                 + ",\"prerelease\":" + (prerelease ? "true" : "false")
                 + ",\"assets\":[{\"name\":\"" + asset + "\",\"state\":\"uploaded\",\"size\":" + size
                 + ",\"digest\":\"sha256:" + digest + "\",\"browser_download_url\":"
-                + "\"https://github.com/Real-TTX/DesktopProfiles/releases/download/" + tag + "/" + asset + "\"}]}";
+                + "\"https://github.com/" + repository + "/releases/download/" + tag + "/" + asset + "\"}"
+                + (includeLegacyAlias ? ",{\"name\":\"DesktopProfiles-Setup.exe\"}" : "") + "]}";
             using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
                 return UpdateService.ParseRelease(stream, Installed);
+        }
+
+        private static void RejectAsset(string repository, string name, string hash)
+        {
+            try { Release("v2.0.0", false, false, Payload.Length, hash, repository, name); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Accepted a setup outside the canonical release: " + repository + "/" + name);
         }
 
         private static void TestRedirects()
@@ -68,19 +77,24 @@ namespace DesktopProfiles
             using (SHA256 sha = SHA256.Create())
                 hash = BitConverter.ToString(sha.ComputeHash(Payload)).Replace("-", "").ToLowerInvariant();
             UpdateRelease newer = Release("v1.10.0", false, false, Payload.Length, hash);
-            Check(newer != null, "Numeric version comparison must rank 1.10 above 1.2.");
-            Check(Release("v1.2.0", false, false, Payload.Length, hash) == null, "Equal versions must be ignored.");
+            Check(newer != null, "Numeric version comparison must rank 1.10 above 1.4.");
+            Check(Release("v1.4.0", false, false, Payload.Length, hash) == null, "Equal versions must be ignored.");
             Check(Release("v1.1.9", false, false, Payload.Length, hash) == null, "Older versions must be ignored.");
             Check(Release("v2.0.0", false, true, Payload.Length, hash) == null, "Prereleases must be ignored.");
             Check(Release("v2.0.0", true, false, Payload.Length, hash) == null, "Draft releases must be ignored.");
             Check(Release("v2.0.0-rc.1", false, false, Payload.Length, hash) == null, "Prerelease tags must be ignored.");
+            RejectAsset("Real-TTX/DesktopProfiles", "ClaudeProfileLauncher-Setup.exe", hash);
+            RejectAsset("Real-TTX/ClaudeProfileLauncher", "DesktopProfiles-Setup.exe", hash);
+            RejectAsset("Real-TTX/DesktopProfiles", "DesktopProfiles-Setup.exe", hash);
+            Check(Release("v1.5.0", false, false, Payload.Length, hash, includeLegacyAlias: true) != null,
+                "A release carrying a legacy compatibility asset must still select the canonical installer.");
             TestRedirects();
 
             string directory = Directory.CreateDirectory(Path.Combine(scratch, "Update downloads")).FullName;
             string verified;
             using (var stream = new MemoryStream(Payload))
                 verified = await UpdateService.SaveVerifiedAsync(newer, stream, directory, null, CancellationToken.None);
-            Check(Path.GetFileName(verified) == "DesktopProfiles-Setup.exe", "Unexpected verified setup filename.");
+            Check(Path.GetFileName(verified) == "ClaudeProfileLauncher-Setup.exe", "Unexpected verified setup filename.");
             Check(File.ReadAllBytes(verified).SequenceEqual(Payload), "The verified file differs from its input.");
             await ExpectDownloadFailure(Release("v1.10.0", false, false, Payload.Length, new string('0', 64)),
                 directory, CancellationToken.None);

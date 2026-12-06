@@ -27,6 +27,7 @@ namespace DesktopProfiles
 
     internal static class UpdateService
     {
+        internal const string SetupName = "ClaudeProfileLauncher-Setup.exe";
         internal static Task<UpdateRelease> CheckAsync(Version current, CancellationToken token)
         {
             return Task.FromResult<UpdateRelease>(null);
@@ -116,6 +117,7 @@ namespace DesktopProfiles
 
         private static async Task VerifyPicker(AccountsWindow form, string local, string desktopPath, string cliPath)
         {
+            Check(form.Text == "Claude Profile Launcher", "Unexpected launcher title.");
             var controls = Descendants(form).ToArray();
             var picker = controls.OfType<ComboBox>().Single();
             var labels = picker.Items.Cast<string>().ToArray();

@@ -11,8 +11,9 @@ namespace DesktopProfiles
 {
     internal static class UpdateInstaller
     {
-        private const string SetupName = "DesktopProfiles-Setup.exe";
-        private const string HelperName = "DesktopProfiles.Update.exe";
+        private const string SetupName = UpdateService.SetupName;
+        private const string HelperName = "ClaudeProfileLauncher.Update.exe";
+        // Keep the installed executable identities so v1.3 helpers can verify and restart v1.4.
         private static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         private static readonly string Updates = Path.Combine(Local, "DesktopProfiles", "Updates");
         private static readonly string InstallDir = Path.Combine(Local, "Programs", "DesktopProfiles");
@@ -66,7 +67,7 @@ namespace DesktopProfiles
                         int exit = RunVerifiedSetup(setup, target, args[4]);
                         if (exit == 3010 || exit == 1641)
                         {
-                            Notify("Windows needs a restart to finish updating Desktop Profiles.", MessageBoxIcon.Information);
+                            Notify("Windows needs a restart to finish updating Claude Profile Launcher.", MessageBoxIcon.Information);
                             return 0;
                         }
                         if (exit != 0) throw new InvalidOperationException("Setup returned exit code " + exit +
@@ -82,7 +83,7 @@ namespace DesktopProfiles
             }
             catch (Exception ex)
             {
-                Notify("Desktop Profiles could not finish the update.\n\n" + ex.Message, MessageBoxIcon.Warning);
+                Notify("Claude Profile Launcher could not finish the update.\n\n" + ex.Message, MessageBoxIcon.Warning);
                 return 1;
             }
             finally { TryDelete(setup); }
@@ -139,7 +140,7 @@ namespace DesktopProfiles
         {
             using (var caller = Process.GetCurrentProcess())
             {
-                foreach (string name in new[] { "DesktopProfiles", "desktop-profiles" })
+                foreach (string name in new[] { "DesktopProfiles", "desktop-profiles", "claude-profile-launcher" })
                 foreach (var process in Process.GetProcessesByName(name))
                 using (process)
                 {
@@ -149,7 +150,7 @@ namespace DesktopProfiles
                     catch (InvalidOperationException) { continue; }
                     catch (Win32Exception) { continue; }
                     if (SamePath(image, Path.Combine(InstallDir, name + ".exe")))
-                        throw new IOException("Another copy of Desktop Profiles is running. Close the other picker or let its command finish, then try again.");
+                        throw new IOException("Another copy of Claude Profile Launcher is running. Close the other launcher or let its command finish, then try again.");
                 }
             }
         }
@@ -164,13 +165,16 @@ namespace DesktopProfiles
                 {
                     if (!IsAttempt(directory)) continue;
                     string setup = Path.Combine(directory, SetupName);
-                    string partial = setup + ".part";
                     string helper = Path.Combine(directory, HelperName);
+                    string oldSetup = Path.Combine(directory, "DesktopProfiles-Setup.exe");
+                    string oldHelper = Path.Combine(directory, "DesktopProfiles.Update.exe");
                     bool stale = Directory.GetLastWriteTimeUtc(directory) < DateTime.UtcNow.AddDays(-7);
-                    if (!stale && !File.Exists(helper)) continue;
-                    if (stale) { TryDelete(setup); TryDelete(partial); }
-                    if (File.Exists(setup) || File.Exists(partial)) continue;
+                    if (!stale && !File.Exists(helper) && !File.Exists(oldHelper)) continue;
+                    string[] downloads = { setup, setup + ".part", oldSetup, oldSetup + ".part" };
+                    if (stale) foreach (string file in downloads) TryDelete(file);
+                    if (Array.Exists(downloads, File.Exists)) continue;
                     TryDelete(helper);
+                    TryDelete(oldHelper);
                     try { Directory.Delete(directory); } catch (IOException) { }
                 }
             }
@@ -199,7 +203,7 @@ namespace DesktopProfiles
 
         private static void Notify(string message, MessageBoxIcon icon)
         {
-            MessageBox.Show(message, "Desktop Profiles update", MessageBoxButtons.OK, icon);
+            MessageBox.Show(message, "Claude Profile Launcher update", MessageBoxButtons.OK, icon);
         }
 
         private static void TryDelete(string path)

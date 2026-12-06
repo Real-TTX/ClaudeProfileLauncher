@@ -7,11 +7,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Desktop Profiles")]
-[assembly: AssemblyProduct("Desktop Profiles")]
-[assembly: AssemblyDescription("Windows launcher for desktop apps and command-line tools with multiple accounts")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyTitle("Claude Profile Launcher")]
+[assembly: AssemblyProduct("Claude Profile Launcher")]
+[assembly: AssemblyDescription("Windows launcher for Claude Desktop, Claude Code and other apps with multiple accounts")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace DesktopProfiles
 {
@@ -29,13 +29,13 @@ namespace DesktopProfiles
                 try
                 {
                     Installer.Install();
-                    if (interactive) MessageBox.Show("You can now open Desktop Profiles from the Windows Start menu.",
-                        "Desktop Profiles", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (interactive) MessageBox.Show("You can now open Claude Profile Launcher from the Windows Start menu.",
+                        "Claude Profile Launcher", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
                 catch (Exception ex)
                 {
-                    if (interactive) MessageBox.Show(ex.Message, "Desktop Profiles",
+                    if (interactive) MessageBox.Show(ex.Message, "Claude Profile Launcher",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     else Console.Error.WriteLine(ex.Message);
                     return 1;
@@ -75,7 +75,7 @@ namespace DesktopProfiles
         internal AccountsWindow(string localAppData)
         {
             this.localAppData = localAppData;
-            Text = "Desktop Profiles";
+            Text = "Claude Profile Launcher";
             Font = new Font("Segoe UI", 10);
             ForeColor = Ink;
             BackColor = Color.FromArgb(249, 248, 245);
@@ -108,7 +108,7 @@ namespace DesktopProfiles
                 Margin = Padding.Empty
             };
             updates = new LinkLabel { Text = "Updates", AutoSize = true, Anchor = AnchorStyles.Right,
-                AccessibleDescription = "Check for and install Desktop Profiles updates.", LinkColor = Accent };
+                AccessibleDescription = "Check for and install Claude Profile Launcher updates.", LinkColor = Accent };
             updates.LinkClicked += delegate {
                 using (var dialog = new UpdateWindow(CurrentVersion, CheckForUpdates))
                     if (dialog.ShowDialog(this) == DialogResult.OK) Close();

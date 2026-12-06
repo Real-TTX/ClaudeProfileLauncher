@@ -4,18 +4,44 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
 }
 
 $project = Split-Path -Parent $PSScriptRoot
-$setup = Join-Path $project 'dist\DesktopProfiles-Setup.exe'
+$setup = Join-Path $project 'dist\ClaudeProfileLauncher-Setup.exe'
 $installDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\DesktopProfiles'
-$link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Desktop Profiles.lnk'
+$menu = [Environment]::GetFolderPath('Programs')
+$link = Join-Path $menu 'Claude Profile Launcher.lnk'
+$oldLink = Join-Path $menu 'Desktop Profiles.lnk'
 $store = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DesktopProfiles'
 $legacyClaude = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'ClaudeKonten'
 if ((Test-Path -LiteralPath $installDir) -or (Test-Path -LiteralPath $link) -or
-    (Test-Path -LiteralPath $store) -or (Test-Path -LiteralPath $legacyClaude)) {
+    (Test-Path -LiteralPath $oldLink) -or (Test-Path -LiteralPath $store) -or (Test-Path -LiteralPath $legacyClaude)) {
     throw 'The smoke test requires an empty user installation and profile store.'
 }
 $gui = Join-Path $installDir 'DesktopProfiles.exe'
 $cli = Join-Path $installDir 'desktop-profiles.exe'
+$brandedCli = Join-Path $installDir 'claude-profile-launcher.exe'
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($setup).FileVersion
+
+function Get-SetupFixture([string]$FixtureVersion, [string]$Digest) {
+    $repo = $env:GITHUB_REPOSITORY
+    if ($repo -notin @('Real-TTX/DesktopProfiles', 'Real-TTX/ClaudeProfileLauncher')) {
+        $repo = 'Real-TTX/DesktopProfiles'
+    }
+    $path = Join-Path $env:RUNNER_TEMP ("DesktopProfiles-" + $FixtureVersion + "-Setup.exe")
+    $url = "https://github.com/$repo/releases/download/v$FixtureVersion/DesktopProfiles-Setup.exe"
+    & curl.exe --fail --silent --show-error --location --retry 3 --output $path $url
+    if ($LASTEXITCODE -ne 0) { throw "Could not download the version $FixtureVersion installer fixture." }
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $Digest) {
+        throw "The downloaded $FixtureVersion installer has an unexpected digest."
+    }
+    return $path
+}
+
+function Get-LauncherRegistrations {
+    $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue |
+        Where-Object { $_.SystemComponent -ne 1 -and $_.DisplayName -in @('Desktop Profiles', 'Claude Profile Launcher') } |
+        Select-Object -ExpandProperty DisplayName -Unique
+}
 
 function User-PathEntries {
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -59,12 +85,12 @@ function Update-RunningPicker {
     $digest = (Get-FileHash -LiteralPath $stagedSetup -Algorithm SHA256).Hash
     $old = [Diagnostics.Process]::Start($gui)
     try {
-        if (-not $old.WaitForInputIdle(15000)) { throw 'The version 1.2 picker did not start.' }
+        if (-not $old.WaitForInputIdle(15000)) { throw 'The version 1.3 picker did not start.' }
         $arguments = '--apply-update {0} {1} {2} {3}' -f $old.Id, $old.StartTime.ToUniversalTime().Ticks, $version, $digest
         $handoff = Start-Process -FilePath $helper -ArgumentList $arguments -WorkingDirectory $stage -WindowStyle Hidden -PassThru
         try {
-            if ($handoff.WaitForExit(1200) -or $old.HasExited -or (& $cli --version) -ne '1.2.0') {
-                throw 'The update helper did not wait for the version 1.2 picker.'
+            if ($handoff.WaitForExit(1200) -or $old.HasExited -or (& $cli --version) -ne '1.3.0') {
+                throw 'The update helper did not wait for the version 1.3 picker.'
             }
             Close-Picker $old
             if (-not $handoff.WaitForExit(180000) -or $handoff.ExitCode -ne 0) {
@@ -97,7 +123,7 @@ $legacy = Join-Path $env:RUNNER_TEMP 'DesktopProfilesLegacy.cs'
 & "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$gui" $legacy
 if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the version 1.0 upgrade fixture.' }
 $shell = New-Object -ComObject WScript.Shell
-$legacyLink = $shell.CreateShortcut($link)
+$legacyLink = $shell.CreateShortcut($oldLink)
 $legacyLink.TargetPath = $gui
 $legacyLink.Save()
 
@@ -106,15 +132,7 @@ $marker = Join-Path $store 'existing-profile.txt'
 [IO.File]::WriteAllText($marker, 'preserve this profile')
 $before = @(User-PathEntries)
 
-# The 1.2 fixture is the published bundle, pinned to its release digest.
-$previousSetup = Join-Path $env:RUNNER_TEMP 'DesktopProfiles-1.2.0-Setup.exe'
-$previousUrl = 'https://github.com/Real-TTX/DesktopProfiles/releases/download/v1.2.0/DesktopProfiles-Setup.exe'
-& curl.exe --fail --silent --show-error --location --retry 3 --output $previousSetup $previousUrl
-if ($LASTEXITCODE -ne 0) { throw 'Could not download the version 1.2.0 installer fixture.' }
-if ((Get-FileHash -LiteralPath $previousSetup -Algorithm SHA256).Hash -ne
-    'ecd3891024d3f0824fd7d2d988316a8f229c009ddbb7df7f669e9ae5cb8b0dd1') {
-    throw 'The downloaded 1.2.0 installer has an unexpected digest.'
-}
+$previousSetup = Get-SetupFixture '1.2.0' 'ecd3891024d3f0824fd7d2d988316a8f229c009ddbb7df7f669e9ae5cb8b0dd1'
 Run-Setup $previousSetup 'install'
 $previousVersion = & $cli --version
 if ($LASTEXITCODE -ne 0 -or $previousVersion -ne '1.2.0') { throw 'The previous release was not installed.' }
@@ -128,9 +146,12 @@ $oldDesktopId = & $cli add claude $claudeLabel
 if ($LASTEXITCODE -ne 0) { throw 'Could not create the old Claude Desktop account.' }
 $oldCliId = & $cli add claude-code $claudeLabel
 if ($LASTEXITCODE -ne 0 -or $oldDesktopId -eq $oldCliId) { throw 'Expected different legacy Claude target IDs.' }
+$beforeRename = Get-SetupFixture '1.3.0' 'e59cd398d8586f4f73febeb9594166b30c60940b2e01eea093b3c40e5b3b4912'
+Run-Setup $beforeRename 'install'
+if ((& $cli --version) -ne '1.3.0' -or -not (Test-Path -LiteralPath $oldLink)) { throw 'The last Desktop Profiles release did not install.' }
 Update-RunningPicker
 try {
-    foreach ($path in @($gui, $cli)) {
+    foreach ($path in @($gui, $cli, $brandedCli)) {
         $built = Join-Path $project ([IO.Path]::GetFileName($path))
         if ((Get-FileHash -LiteralPath $path).Hash -ne (Get-FileHash -LiteralPath $built).Hash) {
             throw "Installed executable differs from the release: $path"
@@ -138,6 +159,8 @@ try {
     }
     $actualVersion = & $cli --version
     if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $version) { throw "Unexpected CLI version: $actualVersion." }
+    $aliasVersion = & $brandedCli --version
+    if ($LASTEXITCODE -ne 0 -or $aliasVersion -ne $version) { throw 'The branded CLI alias failed.' }
     $accounts = @(& $cli profiles edge)
     if ($LASTEXITCODE -ne 0 -or $accounts -notcontains ($accountId + "`t" + $accountName)) {
         throw 'The account saved in version 1.2 is missing after the update.'
@@ -152,6 +175,9 @@ try {
     if (-not (Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $gui) {
         throw 'Incorrect Start menu shortcut.'
     }
+    if (Test-Path -LiteralPath $oldLink) { throw 'The obsolete Start menu shortcut survived the rename.' }
+    $apps = @(Get-LauncherRegistrations)
+    if ($apps.Count -ne 1 -or $apps[0] -ne 'Claude Profile Launcher') { throw 'Installed apps does not show the renamed product.' }
     $afterInstall = @(User-PathEntries)
     if (@($afterInstall | Where-Object { $_ -eq $installDir }).Count -ne 1) { throw 'Expected one CLI directory in the user PATH.' }
     foreach ($old in $before) { if ($afterInstall -notcontains $old) { throw "User PATH lost $old." } }
@@ -159,7 +185,7 @@ try {
     Run-Setup $setup 'uninstall'
 }
 
-foreach ($path in @($gui, $cli, $link)) {
+foreach ($path in @($gui, $cli, $brandedCli, $link, $oldLink)) {
     if (Test-Path -LiteralPath $path) { throw "Uninstall left $path behind." }
 }
 $afterRemove = @(User-PathEntries)
@@ -167,4 +193,5 @@ if ($afterRemove -contains $installDir) { throw 'Uninstall left the CLI director
 foreach ($old in $before) { if ($afterRemove -notcontains $old) { throw "Uninstall removed $old from PATH." } }
 if ([IO.File]::ReadAllText($marker) -ne 'preserve this profile') { throw 'Existing profile data changed.' }
 if ([IO.File]::ReadAllText($accountRecord[0].FullName) -ne $accountName) { throw 'Uninstall changed the saved account.' }
-Write-Host 'Passed: legacy install, running-picker handoff, MSI upgrade and relaunch, GUI/CLI versions, Start menu, PATH, uninstall and profile retention.'
+if (@(Get-LauncherRegistrations).Count -ne 0) { throw 'Uninstall left the product registered in Installed apps.' }
+Write-Host 'Passed: legacy and renamed upgrades, running-picker handoff, both CLI names, Start menu, Installed apps, PATH, uninstall and profile retention.'

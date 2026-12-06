@@ -24,7 +24,7 @@ namespace DesktopProfiles
         internal UpdateWindow(Version current, Func<Task<UpdateRelease>> check)
         {
             this.check = check;
-            Text = "Desktop Profiles updates";
+            Text = "Claude Profile Launcher updates";
             Font = new Font("Segoe UI", 10);
             BackColor = Color.FromArgb(249, 248, 245);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -57,8 +57,8 @@ namespace DesktopProfiles
                 "Programs", "DesktopProfiles", "DesktopProfiles.exe");
             bool portable = !string.Equals(Application.ExecutablePath, installed, StringComparison.OrdinalIgnoreCase);
             installNote = Message(portable
-                ? "This installs Desktop Profiles for this Windows user and opens the installed copy. To update the portable folder itself, use the portable ZIP."
-                : "This installs the update for this Windows user and restarts Desktop Profiles.");
+                ? "This installs Claude Profile Launcher for this Windows user and opens the installed copy. To update the portable folder itself, use the portable ZIP."
+                : "This installs the update for this Windows user and restarts Claude Profile Launcher.");
             installNote.Visible = false;
             layout.Controls.Add(installNote);
 
@@ -105,7 +105,7 @@ namespace DesktopProfiles
                 latest.Text = "Latest release: " + (found == null ? "no newer version" : found.Version.ToString(3));
                 if (found == null)
                 {
-                    status.Text = "Desktop Profiles is up to date.";
+                    status.Text = "Claude Profile Launcher is up to date.";
                     action.Text = "Check again";
                 }
                 else

@@ -97,6 +97,9 @@ namespace DesktopProfiles
                 Directory.CreateDirectory(work);
                 // This process discovers only our console probes, never an installed CLI.
                 Environment.SetEnvironmentVariable("PATH", bin);
+                string help = Run(root, 0, "--help");
+                Check(new StringReader(help).ReadLine() == "Claude Profile Launcher" &&
+                    help.Contains("claude-profile-launcher open APP"), "Missing product or command name in CLI help.");
                 Check(Run(root, 0, "apps").Contains("claude-code\tClaude Code"), "Missing Claude Code.");
                 Check(Run(root, 0, "--version").Trim() == typeof(CliTests).Assembly.GetName().Version.ToString(3),
                     "Incorrect version.");

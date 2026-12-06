@@ -1,5 +1,8 @@
 /DesktopProfiles.exe
+/ClaudeProfileLauncher.exe
 /desktop-profiles.exe
+/claude-profile-launcher.exe
+/ClaudeProfileLauncher-Setup.exe
 /DesktopProfiles-Setup.exe
 /installer/.wix/
 /.build-*
