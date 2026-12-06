@@ -50,11 +50,8 @@ try {
         ForEach-Object { Join-Path $project $_ }
     & $compiler /nologo /codepage:65001 /target:exe /main:DesktopProfiles.GuiTests "/out:$guiTests" /r:System.Windows.Forms.dll /r:System.Drawing.dll @guiSources @storeSources (Join-Path $PSScriptRoot 'GuiTests.cs')
     if ($LASTEXITCODE -ne 0) { throw 'GUI smoke test compilation failed.' }
-    # App discovery reads the Windows user's catalog. Exercise the visible picker on a clean runner.
-    if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
-        & $guiTests $scratch
-        if ($LASTEXITCODE -ne 0) { throw "GUI smoke tests failed ($LASTEXITCODE)." }
-    }
+    & $guiTests $scratch
+    if ($LASTEXITCODE -ne 0) { throw "GUI smoke tests failed ($LASTEXITCODE)." }
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force
 }
